@@ -56,6 +56,13 @@ export interface DeliveryCase {
   proves: string
 }
 
+/** The conclusion of one agent, in its own words. It is an opinion and never a proof. */
+export interface AgentReading {
+  /** Who wrote it and when, such as `Executor 1, leitura dos resultados`. */
+  title: string
+  text: string
+}
+
 /** The source analysis of the mission, when an authorized source exists. */
 export interface SourceSummary {
   /** What this source is and what it is not. */
@@ -89,6 +96,8 @@ export interface DeliveryView {
   coverage: string[]
   /** What was not proved. It matters even when everything passed. */
   limits: string[]
+  /** What the agents wrote at the end, apart from the limits of the engine. */
+  readings: AgentReading[]
   sources: SourceSummary | undefined
   attachments: DeliveryAttachment[]
 }
@@ -103,8 +112,11 @@ export interface RetestComparison {
   comparable: boolean
   summary: string
   cases: {
+    /** ID in the investigation that found the failure. The retest may use it for another test. */
     caseId: string
     title: string
+    /** The same test in the retest or, when it was not repeated, the original proof. */
+    proof: { attempt: string; caseId: string; version: string }
     before: string
     after: string
     verdict: 'fixed' | 'still-failing' | 'regressed' | 'kept' | 'not-comparable'

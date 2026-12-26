@@ -1,3 +1,4 @@
+import { missingFor } from './agent-reference.js'
 import { reproducedDifference, reviewCasesOf } from './agent-cases.js'
 import { turnsOf } from './agent-store.js'
 import type { CaseView } from './model.js'
@@ -70,11 +71,26 @@ function reviewLimits(ports: Ports, attempt: Attempt): string[] {
   return advice
 }
 
+/** Mention any acceptance criterion that the approved cases did not actually demonstrate. */
+function coverageLimits(ports: Ports, attempt: Attempt): string[] {
+  if (attempt.team.mode !== 'agents' || attempt.outcome !== 'passed') return []
+  const plan = plansOf(ports.store, attempt.id).at(-1)
+  const programs = plan?.cases.flatMap((item) => item.program ?? []) ?? []
+  const ticket = ports.catalog.tickets.find((item) => item.number === attempt.ticketNumber)
+  return (ticket?.criteria ?? []).flatMap((text, index) => {
+    const missing = missingFor(programs, text)
+    return missing.length
+      ? [`Critério ${index + 1} sem demonstração. Falta verificar ${missing.join('; ')}.`]
+      : []
+  })
+}
+
 /** What stays out of the conclusion, in sentences for the person. */
 export function limitsOf(ports: Ports, attempt: Attempt): string[] {
   const outside = attempt.impact === '' ? [] : readImpact(attempt.impact).items
   return [
     ...caseLimits(ports, attempt),
+    ...coverageLimits(ports, attempt),
     ...tamperedCases(ports.store, attempt.id).map(
       (caseId) => `A evidência de ${caseId} não confere com o registro e não sustenta relato.`,
     ),

@@ -21,12 +21,12 @@ Uma prova completa só aparece se a missão gravou um resultado com a mesma evid
 
 ## Quando algo dá errado
 
-| Situação | O que acontece |
-| --- | --- |
-| O navegador não abre ou cai | O teste segue sem imagem. A prova diz o que faltou |
-| A resposta se perde ou o painel reinicia | A parte já gravada fica como interrompida. A retomada lê o que já aconteceu e não reenvia a ação |
-| A versão muda durante o teste | A execução fica como interrompida e não apoia nenhum resultado |
-| O arquivo foi alterado | O SHA-256 não confere e a mídia não é mostrada |
+| Situação                                        | O que acontece                                                                                           |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| O navegador não abre ou cai                     | O teste segue sem imagem. A prova diz o que faltou                                                       |
+| A resposta se perde ou o painel reinicia        | A parte já gravada fica como interrompida. A retomada lê o que já aconteceu e não reenvia a ação         |
+| A versão muda durante o teste                   | Nada é escrito na versão nova. A tentativa termina sem conclusão e a execução não apoia nenhum resultado |
+| O arquivo ou o resultado da missão foi alterado | O SHA-256 não confere. A mídia não é mostrada e o caso aparece como alterado                             |
 
 ## Reprodução da falha
 
@@ -34,19 +34,19 @@ O motor já repete com dados novos um caso que falhou. Quando a repetição falh
 
 ## Preferências
 
-| Preferência | Padrão |
-| --- | --- |
-| Guardar telas (PNG) | Sim |
-| Guardar vídeo | Sim |
-| Guardar mídia de casos aprovados | Sim |
-| Guardar requisições da API | Sim |
-| Gravar a repetição da falha | Sim |
-| Dias de guarda | 30, de 1 a 365 |
-| Limite de espaço | 1024 MB, de 50 a 10240 |
+| Preferência                                | Padrão                 |
+| ------------------------------------------ | ---------------------- |
+| Guardar telas (PNG)                        | Sim                    |
+| Guardar vídeo                              | Sim                    |
+| Guardar vídeo e imagens de casos aprovados | Sim                    |
+| Guardar requisições da API                 | Sim                    |
+| Gravar a repetição da falha                | Sim                    |
+| Dias de guarda                             | 30, de 1 a 365         |
+| Limite de espaço                           | 1024 MB, de 50 a 10240 |
 
 A proteção de dados está sempre ligada. Credenciais, dados pessoais e pastas do computador são ocultados dos textos.
 
-Ao fim do prazo, as mídias são apagadas e os dados da prova continuam, com o aviso de que expiraram. Diminuir o prazo vale na hora para o que já existe. Aumentar não recupera o que foi apagado. Ao atingir o limite de espaço, a mídia nova não é guardada e a prova avisa. As antigas não são apagadas para abrir espaço.
+Ao fim do prazo, vídeos e imagens são apagados, com o aviso de que expiraram. Os dados da prova e o registro técnico dos passos (JSON) continuam. O mesmo vale quando uma pessoa apaga os vídeos e as imagens de uma investigação. O registro técnico é pequeno e conta no limite de espaço. Diminuir o prazo vale na hora para o que já existe. Aumentar não recupera o que foi apagado. Ao atingir o limite de espaço, a mídia nova não é guardada e a prova avisa. As antigas não são apagadas para abrir espaço.
 
 ## Limites
 

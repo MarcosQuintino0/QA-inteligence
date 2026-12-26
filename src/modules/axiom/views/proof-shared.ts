@@ -48,17 +48,22 @@ export function mainProof(item: CaseView, proofs: Proof[]) {
   return complete.find((proof) => proof.evidenceDigest === digest) ?? complete.at(-1) ?? own.at(-1)
 }
 
-/** What this execution was, in words. */
-export function roundName({ state, role, round, reproduces }: Proof) {
+/** What this execution was, in words. Only a case that ended as a failure has a reproduction. */
+export function roundName(
+  { state, role, round, reproduces }: Proof,
+  status: CaseView['status'] | undefined,
+) {
   if (state === 'interrupted') return 'Parte gravada antes da queda'
   if (role === 'reviewer') return round > 1 ? `Revisor, rodada ${round}` : 'Revisor'
-  if (reproduces) return 'Reprodução'
+  if (reproduces) return status === 'failed' ? 'Reprodução' : 'Repetição do teste'
   return round > 1 ? `Execução ${round}` : 'Execução original'
 }
 
-/** Distinguish a partial recording from a finished execution. */
-export const proofMark = ({ state, status }: Proof) =>
-  state === 'interrupted' ? mark('idle', 'minus', 'Interrompida') : caseMark(status, false)
+/** Distinguish a partial recording. A case without conclusion never shows a raw difference. */
+export function proofMark({ state, status }: Proof, final: CaseView['status'] | undefined) {
+  if (final === 'unknown') return caseMark(final, false)
+  return state === 'interrupted' ? mark('idle', 'minus', 'Interrompida') : caseMark(status, false)
+}
 
 /** What was recorded, such as `1 vídeo, 4 imagens`. */
 export function recorded(proof: Proof) {

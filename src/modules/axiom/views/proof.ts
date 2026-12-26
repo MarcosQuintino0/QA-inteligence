@@ -123,20 +123,20 @@ export function proofLink(props: MissionProps, attempt: AttemptView, item: CaseV
   return `<div class="v2-actions">${link}</div>`
 }
 
-function rounds(proofs: Proof[], current: Proof) {
+function rounds(proofs: Proof[], current: Proof, status: CaseView['status']) {
   if (proofs.length < 2) return ''
   const item = (proof: Proof) =>
-    `<a href="${esc(proofHref(proof.attempt, proof.caseId, { proof: proof.id }))}"${proof === current ? ' aria-current="true"' : ''}>${lucide(proof.reproduces ? 'rotate-ccw' : 'play', 15)}${esc(executionName(proof))}</a>`
+    `<a href="${esc(proofHref(proof.attempt, proof.caseId, { proof: proof.id }))}"${proof === current ? ' aria-current="true"' : ''}>${lucide(proof.reproduces ? 'rotate-ccw' : 'play', 15)}${esc(executionName(proof, status))}</a>`
   return `<nav class="v2-rounds" aria-label="Execuções deste caso">${proofs.map(item).join('')}</nav>`
 }
 
-function warnings(proof: Proof, own: Proof[], damaged: boolean) {
+function warnings(proof: Proof, own: Proof[], status: CaseView['status'], damaged: boolean) {
   const items = [
     proof.state === 'interrupted' &&
       notice('warn', 'Ela mostra só o que aconteceu antes da queda e não prova o resultado.', {
         lead: 'Execução interrompida.',
       }),
-    identityNotice(proof, own),
+    identityNotice(proof, own, status),
     proof.caution && notice('warn', proof.caution, { lead: 'O que esta prova não mostra.' }),
     proof.gaps.length > 0 && notice('warn', proof.gaps.join(' '), { lead: 'O que falta.' }),
     damaged &&
@@ -235,7 +235,7 @@ export function missionProof(props: MissionProps) {
   const title = pageTitle({
     title: item.spec.title,
     subtitle: subtitle(attempt, proof),
-    actionsHtml: item.status === 'unknown' ? caseMark(item.status, false) : proofMark(proof),
+    actionsHtml: proofMark(proof, item.status),
   })
   const damaged = vault.damaged(attempt.id).includes(item.spec.id)
   const compared = sideBySide(
@@ -251,8 +251,8 @@ export function missionProof(props: MissionProps) {
     comparisonBlock(props, attempt, proof),
     dataBlock(proof),
     requestsBlock(proof),
-    aboutBlock(props, proof, item.spec.rule),
+    aboutBlock(props, proof, item),
     others(attempt, item, all),
   ]
-  return `<div class="v2-proof">${links(attempt)}${title}${rounds(own, proof)}${limit}${compared}${warnings(proof, own, damaged)}<div class="v2-theatre"><div>${theatre(proof, current)}</div>${stepsBlock(proof, current)}</div><div class="v2-stream">${detail.join('')}</div></div>`
+  return `<div class="v2-proof">${links(attempt)}${title}${rounds(own, proof, item.status)}${limit}${compared}${warnings(proof, own, item.status, damaged)}<div class="v2-theatre"><div>${theatre(proof, current)}</div>${stepsBlock(proof, current)}</div><div class="v2-stream">${detail.join('')}</div></div>`
 }

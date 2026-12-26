@@ -124,16 +124,38 @@ function saleRow(records: SaleRecords): string {
 <td>${states[records.state]}</td><td>${esc(records.note)}</td></tr>`
 }
 
-/** List of sales with the two searches of the product. */
-export function listPage(settings: Frame, query: ListQuery, found: SaleRecords[]): string {
-  const { search, from, to } = query
-  const asked = search !== '' || from !== ''
-  const plural = found.length === 1 ? 'venda encontrada' : 'vendas encontradas'
-  const total = asked ? `${found.length} ${plural}` : 'Vendas recentes'
+interface FoundSales {
+  query: ListQuery
+  /** Sales of this test, the only ones with details. */
+  records: SaleRecords[]
+  /** How many other sales the product found. */
+  outside: number
+}
+const maxRows = 8
+
+/** Result of a search. What the recording leaves out is counted, so that nothing looks missing. */
+function resultCard({ records, outside }: FoundSales): string {
+  const count = records.length + outside
+  const title = `${count} ${count === 1 ? 'venda encontrada' : 'vendas encontradas'}`
+  const rows = records.slice(-maxRows).map(saleRow).join('')
+  const left = records.length - maxRows
+  const notes = [
+    left > 0 && `Outras vendas deste teste, que não cabem na tela: ${left}.`,
+    outside > 0 && `Vendas de fora deste teste, sem detalhes na gravação: ${outside}.`,
+    count === 0 && 'Nenhuma venda para mostrar.',
+  ].flatMap((note) => (note ? [`<tr><td colspan="5">${esc(note)}</td></tr>`] : []))
+  return `<section class="card" id="resultado"><h2>${esc(title)}</h2><table><thead><tr><th>Venda</th><th>Data</th>
+<th>Valor</th><th>Situação</th><th>Observação</th></tr></thead><tbody>${rows}${notes.join('')}</tbody></table></section>`
+}
+
+/** The two searches of the product. Without a search the page shows no sale at all. */
+export function listPage(settings: Frame, found?: FoundSales): string {
+  const { search, from, to } = found?.query ?? { search: '', from: '', to: '' }
   const period = (name: string, label: string, value: string) =>
     `<label>${label}<input name="${name}" autocomplete="off" placeholder="dd/mm/aaaa" value="${esc(dayOf(value))}"></label>`
-  const empty = '<tr><td colspan="5">Nenhuma venda para mostrar.</td></tr>'
-  const rows = found.slice(-8).map(saleRow).join('') || empty
+  const result = found
+    ? resultCard(found)
+    : '<section class="card" id="resultado"><p>Faça uma busca ou escolha um período.</p></section>'
   return frame(
     'Vendas',
     settings,
@@ -141,7 +163,6 @@ export function listPage(settings: Frame, query: ListQuery, found: SaleRecords[]
 <label>Buscar pela observação ou número<input name="busca" autocomplete="off" value="${esc(search)}"></label>
 <button>Buscar</button></form><form class="line" action="/vendas">${period('de', 'Data inicial', from)}
 ${period('ate', 'Data final', to)}<button>Filtrar</button></form></div>
-<section class="card" id="resultado"><h2>${esc(total)}</h2><table><thead><tr><th>Venda</th><th>Data</th>
-<th>Valor</th><th>Situação</th><th>Observação</th></tr></thead><tbody>${rows}</tbody></table></section>`,
+${result}`,
   )
 }

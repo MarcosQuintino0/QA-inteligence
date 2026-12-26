@@ -61,7 +61,7 @@ async function print(report: ReportDocument): Promise<Buffer> {
     await context.route(/^(?!data:)/, (route) => route.abort())
     const page = await context.newPage()
     await page.setContent(reportHtml(report), { timeout, waitUntil: 'load' })
-    const small = 'width:100%;padding:0 15mm;color:#${printColors.caption};font:8px Arial'
+    const small = `width:100%;padding:0 15mm;color:#${printColors.caption};font:8px Arial`
     return await page.pdf({
       format: 'A4',
       margin: { top: '16mm', right: '15mm', bottom: '18mm', left: '15mm' },

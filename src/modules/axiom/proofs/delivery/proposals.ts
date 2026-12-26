@@ -4,6 +4,7 @@
  */
 import { Refusal, type Rule } from '../../missions/model.js'
 import { protect } from '../protect.js'
+import { originOf } from './compare.js'
 import { sameDigest } from './draft.js'
 import {
   backed,
@@ -119,24 +120,38 @@ function libraryContent(desk: DeliveryDesk, material: Material, item: GatheredCa
 
 const unproved = 'A evidência que sustentava esta proposta não está mais confirmada.'
 
-/** Whether the evidence still sustains the proposal. It is read again each time. */
-function sustained(desk: DeliveryDesk, { attempt, caseId }: StoredProposal): boolean {
+/** The case behind a proposal. It is read again each time, and refused when it lost its support. */
+function sustained(desk: DeliveryDesk, { attempt, caseId }: StoredProposal) {
   const material = needMaterial(desk, attempt)
+  const problem = originOf(desk, material)?.problem
+  if (problem) return { problem }
   const item = material.cases.find(({ view }) => view.spec.id === caseId)
-  return item !== undefined && eligible(desk, material, item)
+  return item && eligible(desk, material, item) ? { material, item } : { problem: unproved }
+}
+
+/** A test that only failed may be wrong about the product. It has to pass where it was fixed. */
+function uncorrected(runs: StoredProposal['runs']): string[] {
+  const failing = runs.filter((run) => run.wanted === 'failed').map((run) => run.version)
+  const corrected = runs.some((run) => run.wanted === 'passed' && !failing.includes(run.version))
+  if (failing.length === 0 || corrected) return []
+  return [
+    `O teste falha na versão ${failing.join(', ')} e ainda não passou em uma versão corrigida. Guarde a proposta e execute de novo quando houver correção.`,
+  ]
 }
 
 /** Why a proposal may not be accepted now. */
 function blockersOf(desk: DeliveryDesk, entry: StoredProposal): string[] {
-  if (!sustained(desk, entry)) return [unproved]
+  const { problem } = sustained(desk, entry)
+  if (problem !== undefined) return [problem]
   if (entry.kind === 'library') return []
   if (entry.runs.length === 0) return ['Execute o teste antes de aceitar.']
-  return entry.runs
+  const wrong = entry.runs
     .filter((run) => run.status !== run.wanted)
     .map((run) => {
       const wanted = run.wanted === 'failed' ? 'detectar a falha' : 'passar'
       return `Na versão ${run.version} o teste deveria ${wanted}, mas ${seen[run.status]}.`
     })
+  return [...wrong, ...uncorrected(entry.runs)]
 }
 
 const complete = (desk: DeliveryDesk, entry: StoredProposal): Proposal => ({
@@ -172,7 +187,8 @@ export function proposalOptions(
   attempt: string,
 ): Record<ProposalKind, { caseId: string; title: string }[]> {
   const material = needMaterial(desk, attempt)
-  const cases = material.cases.filter((item) => eligible(desk, material, item))
+  const lost = originOf(desk, material)?.problem
+  const cases = material.cases.filter((item) => !lost && eligible(desk, material, item))
   const option = ({ view: { spec } }: GatheredCase) => ({
     caseId: spec.id,
     title: protect(spec.title),
@@ -196,6 +212,8 @@ export function propose(
   kind: ProposalKind,
 ): Proposal {
   const material = needMaterial(desk, attempt)
+  const lost = originOf(desk, material)?.problem
+  if (lost) throw new Refusal(lost)
   const item = material.cases.find(({ view }) => view.spec.id === caseId)
   if (!item || !eligible(desk, material, item))
     throw new Refusal(
@@ -259,10 +277,13 @@ export async function rerunRegression(desk: DeliveryDesk, id: string): Promise<P
   const entry = load(desk, id)
   if (entry.kind !== 'regression') throw new Refusal('Só um teste permanente pode ser executado.')
   if (entry.state !== 'pending') throw new Refusal('Esta proposta já foi decidida.')
-  if (!sustained(desk, entry)) throw new Refusal(unproved)
-  const runs = await runRegression(desk.catalog, entry.content, vaultOf(desk).area('deliveries'))
+  const { problem, material, item } = sustained(desk, entry)
+  if (problem !== undefined) throw new Refusal(problem)
+  // The correction may have been released after the proposal was created.
+  const content = regressionContent(desk, material, item)?.content ?? entry.content
+  const runs = await runRegression(desk.catalog, content, vaultOf(desk).area('deliveries'))
   // A person may have edited or decided while the laboratory was running.
-  return keep(desk, { ...loadPending(desk, id), runs })
+  return keep(desk, { ...loadPending(desk, id), content, runs })
 }
 
 /**
@@ -271,7 +292,8 @@ export async function rerunRegression(desk: DeliveryDesk, id: string): Promise<P
  */
 export function exportProposal(desk: DeliveryDesk, id: string): DeliveryFile {
   const stored = load(desk, id)
-  if (!sustained(desk, stored)) throw new Refusal(unproved)
+  const { problem } = sustained(desk, stored)
+  if (problem !== undefined) throw new Refusal(problem)
   const { content, ...entry } = stored
   const inner: unknown = JSON.parse(content)
   return {

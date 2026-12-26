@@ -1,5 +1,5 @@
 /* Conclusions that the evidence of a real investigation does not support become unknown. */
-import { verifies } from './agent-reference.js'
+import { missingFor } from './agent-reference.js'
 import type { Attempt } from './store-attempts.js'
 import { type CaseRow, casesOf, resultsOf, saveCase } from './store-records.js'
 import { ticketSpec } from './views.js'
@@ -20,26 +20,43 @@ export function unsupportedCases(ports: Ports, attempt: Attempt): CaseRow[] {
 
 /** Text of an approved rule or acceptance criterion cited by a case. */
 function sentenceOf(ports: Ports, attempt: Attempt, basis: string): string {
-  const { criteria } = ticketSpec(ports, attempt.ticketNumber)
   const rule = ports.catalog.rules(attempt.ticketNumber).find((entry) => entry.id === basis)
-  return rule?.text ?? criteria[Number(basis.replace('aceite-', '')) - 1] ?? ''
+  return rule?.text ?? criteriaOf(ports, attempt).find((entry) => entry.id === basis)?.text ?? ''
 }
 
+const criteriaOf = (ports: Ports, attempt: Attempt) =>
+  ticketSpec(ports, attempt.ticketNumber).criteria.map((text, index) => ({
+    id: `aceite-${index + 1}`,
+    text,
+  }))
+
 /**
- * Cases that cite something that no case of the attempt checked. One case may explore freely, as
- * long as another one checks what both cite.
+ * Cases that may not support an approval: they cite something that the cases, together, did not
+ * show, or the attempt showed no acceptance criterion at all. One case may explore freely, as long
+ * as another one shows what both cite. Criteria left out of an approval are told in the history.
  */
 export function unverifiedCases(ports: Ports, attempt: Attempt): CaseRow[] {
   const specs = specsOf(ports, attempt)
   const rows = casesOf(ports.store, attempt.id)
   const programs = rows.flatMap((row) => specs.get(row.caseId)?.program ?? [])
-  return rows.flatMap((row) => {
-    const basis = specs.get(row.caseId)?.rule ?? ''
-    const sentence = sentenceOf(ports, attempt, basis)
-    if (programs.some((program) => verifies(program, sentence))) return []
-    const note = `Passou, mas nenhum caso verificou o que ${basis} pede. Isso não sustenta aprovação.`
-    return [{ ...row, status: 'unknown', note }]
+  const criteria = criteriaOf(ports, attempt).map(({ id, text }) => ({
+    id,
+    missing: missingFor(programs, text),
+  }))
+  const open = criteria.filter(({ missing }) => missing.length > 0)
+  const nothingShown = open.length === criteria.length ? open[0] : undefined
+  const lowered = rows.flatMap((row) => {
+    const id = specs.get(row.caseId)?.rule ?? ''
+    const missing = missingFor(programs, sentenceOf(ports, attempt, id))
+    const lack = missing.length > 0 ? { id, missing } : nothingShown
+    if (!lack) return []
+    const note = `Passou, mas nenhum caso verificou o que ${lack.id} pede. Falta: ${lack.missing.join('; ')}. Isso não sustenta aprovação.`
+    return [{ ...row, status: 'unknown' as const, note }]
   })
+  if (lowered.length === 0)
+    for (const { id, missing } of open)
+      log(ports, attempt, 'Motor', `${id} ficou sem demonstração. Falta: ${missing.join('; ')}.`)
+  return lowered
 }
 
 /** Record the cases that lost their conclusion, with the reason. */

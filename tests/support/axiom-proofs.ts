@@ -57,6 +57,10 @@ export function investigate(desk: Missions, number: string, team: Team = teamOf(
   return desk.start(`${number}-1`, 1, team)
 }
 
+/** Investigate again a ticket that already ended once, in the same base. */
+export const investigateAgain = (desk: Missions, number: string): string =>
+  desk.start(`${number}-1`, 2, teamOf('light'))
+
 /** Complete proofs of one case, oldest first. */
 export const completeOf = (desk: Missions, attempt: string, caseId: string): Proof[] =>
   (desk.proofs?.of(attempt) ?? []).filter(

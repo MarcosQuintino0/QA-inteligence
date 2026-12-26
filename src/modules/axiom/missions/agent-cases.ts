@@ -49,18 +49,26 @@ function concluded(results: CaseResult[], objection: string | undefined) {
   const status = statusOf(results)
   const last = results.at(-1)?.evidence
   const unsupported = last?.unsupported === true
-  const reason = [
-    objection === undefined ? '' : `O revisor não concordou: ${objection}`,
-    unsupported && status === 'failed' ? 'Os valores foram diferentes nas duas execuções.' : '',
-    unsupported ? (last.caution ?? '') : '',
-  ]
-    .filter(Boolean)
-    .join(' ')
+  const reason = reviewReason(
+    objection,
+    status === 'failed',
+    unsupported ? (last.caution ?? '') : undefined,
+  )
   if (reason !== '' && (status === 'passed' || status === 'failed')) {
     const lowered = unsupported || status === 'passed'
     return { status: lowered ? ('unknown' as const) : status, note: reason }
   }
   return { status, note: status === 'unknown' ? (last?.inconclusive ?? 'Não se repetiu.') : '' }
+}
+
+function reviewReason(objection: string | undefined, failed: boolean, caution: string | undefined) {
+  return [
+    objection === undefined ? '' : `O revisor não concordou: ${objection}`,
+    caution !== undefined && failed ? 'Os valores foram diferentes nas duas execuções.' : '',
+    caution ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 /** Cases that the reviewer wrote, with what the laboratory returned. */

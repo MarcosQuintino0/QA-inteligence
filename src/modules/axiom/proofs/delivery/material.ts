@@ -113,7 +113,8 @@ export function sameTest(one: GatheredCase, other: GatheredCase): boolean {
 export function additionalFailures(material: Material, origin: Material | undefined): string[] {
   const failed = material.cases.filter((item) => item.status === 'failed')
   const planned = failed.filter((item) => !item.extra)
-  const before = origin?.cases.filter((item) => item.status === 'failed')
+  // Nobody knows whether a case with altered evidence had failed, so it is not a new finding.
+  const before = origin?.cases.filter((item) => item.status === 'failed' || item.tampered)
   return failed
     .filter((item) =>
       item.extra

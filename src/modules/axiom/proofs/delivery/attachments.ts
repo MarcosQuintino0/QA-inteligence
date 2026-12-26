@@ -1,4 +1,5 @@
 /* The files that a person may select, always from the proofs of the attempt under review. */
+import { isRecord } from '../../../../context/safety.js'
 import type { Proof, ProofMedia } from '../model.js'
 import { protect } from '../protect.js'
 import {
@@ -51,7 +52,25 @@ function readMedia(vault: Vault, attempt: string, media: ProofMedia): Buffer {
     throw new Unavailable('O conteúdo de um anexo não corresponde ao tipo dele.')
   if (media.kind !== 'trace') return body
   const trace: unknown = JSON.parse(body.toString('utf8'))
-  return Buffer.from(safeJson(trace))
+  if (!isRecord(trace)) throw new Unavailable('Registro de captura inválido.')
+  // The raw trace also contains API and step data. Each has its own explicit selection.
+  const { schema, caseId, role, round, purpose, version, base, status, started, ended, viewport } =
+    trace
+  return Buffer.from(
+    safeJson({
+      schema,
+      caseId,
+      role,
+      round,
+      purpose,
+      version,
+      base,
+      status,
+      started,
+      ended,
+      viewport,
+    }),
+  )
 }
 
 interface Place {

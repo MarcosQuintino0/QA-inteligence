@@ -1,5 +1,6 @@
 import type { LabOperation, LabReader, Sale } from '../missions/model.js'
 import { money } from '../missions/money.js'
+import { outsideGap } from './capture/records.js'
 import type { SaleState } from './model.js'
 import { protect } from './protect.js'
 
@@ -55,28 +56,39 @@ export function describe(operations: readonly LabOperation[]): string {
   return `${verbs[first.kind]} ${first.sale}${together}`
 }
 
-/** A search made by the scenario, with the sales that the product returned. */
+/** A search made by the scenario. Sales of other tests are counted and never described. */
 export interface Query {
   kind: 'search' | 'period'
   label: string
   time: string
+  /** Only sales of this execution. */
   sales: SaleState[]
+  /** How many of the results belong to other tests. */
+  outside: number
 }
 
-/** Sales kept for one search. All of them are counted in the label. */
-const MAX_LISTED = 20
+/** Tells that some results are only counted. Empty when all belong to the execution. */
+export const outsideGaps = (queries: readonly Query[]): string[] =>
+  queries.some((query) => query.outside > 0) ? [outsideGap] : []
 
 /** The same reader, which remembers each different search and its last answer. */
-export function observeReader(lab: LabReader, clock: () => number) {
+export function observeReader(
+  lab: LabReader,
+  clock: () => number,
+  owns: (sale: string) => boolean,
+) {
   const queries = new Map<string, Query>()
   const remember = (kind: Query['kind'], question: string, found: Sale[]) => {
     const amount = found.length === 1 ? '1 venda encontrada' : `${found.length} vendas encontradas`
-    const ids = found.slice(0, MAX_LISTED).map((sale) => sale.id)
+    const ids = found.map((sale) => sale.id).filter(owns)
+    const outside = found.length - ids.length
+    const others = outside > 0 ? `, ${outside} de fora deste teste` : ''
     queries.set(question, {
       kind,
-      label: `${protect(question)}: ${amount}`,
+      label: `${protect(question)}: ${amount}${others}`,
       time: new Date(clock()).toISOString(),
       sales: readSales(lab, ids),
+      outside,
     })
   }
   const reader: LabReader = {

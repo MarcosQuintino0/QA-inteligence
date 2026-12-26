@@ -115,6 +115,9 @@ export function addResult(store: Store, attempt: string, result: Omit<CaseResult
   )
 }
 
+/** Whether the stored evidence is still the one that was recorded. */
+const isIntact = (row: Row) => sha256(String(row.evidence)) === String(row.digest)
+
 const resultRows = (store: Store, attempt: string): Row[] =>
   store.all('SELECT * FROM results WHERE attempt=? ORDER BY rowid', attempt)
 
@@ -131,26 +134,30 @@ export const resultsOf = (store: Store, attempt: string): CaseResult[] =>
     time: String(row.time),
   }))
 
-/** Digest of the evidence recorded for one execution, or undefined when it has no result. */
+/**
+ * Digest of the evidence recorded for one execution, or undefined when it has no result. It is
+ * empty when the stored evidence was changed, so it never matches a proof.
+ */
 export function recordedDigest(
   store: Store,
   run: Pick<CaseResult, 'caseId' | 'role' | 'round'> & { attempt: string },
 ): string | undefined {
   const row = store.get(
-    'SELECT digest FROM results WHERE attempt=? AND caseId=? AND role=? AND round=?',
+    'SELECT * FROM results WHERE attempt=? AND caseId=? AND role=? AND round=?',
     run.attempt,
     run.caseId,
     run.role,
     run.round,
   )
-  return row && String(row.digest)
+  if (!row) return undefined
+  return isIntact(row) ? String(row.digest) : ''
 }
 
 /** Cases whose stored evidence no longer matches its digest. */
 export const tamperedCases = (store: Store, attempt: string): string[] => [
   ...new Set(
     resultRows(store, attempt)
-      .filter((row) => sha256(String(row.evidence)) !== String(row.digest))
+      .filter((row) => !isIntact(row))
       .map((row) => String(row.caseId)),
   ),
 ]

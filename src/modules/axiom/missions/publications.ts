@@ -1,4 +1,6 @@
+import { reviewCasesOf } from './agent-cases.js'
 import { type Publication, type PublicationKind, Refusal } from './model.js'
+import { agentReport } from './publication-text.js'
 import { type Row, sha256 } from './store.js'
 import { type Attempt, loadAttempt } from './store-attempts.js'
 import { readStrings } from './store-decode.js'
@@ -101,9 +103,28 @@ function failureText(ports: Ports, attempt: Attempt): string[] {
 function reportText(ports: Ports, attempt: Attempt): string {
   const limits = limitsOf(ports, attempt)
   const title = ports.catalog.tickets.find((entry) => entry.number === attempt.ticketNumber)?.title
+  const own = reviewCasesOf(ports.store, attempt.id).map((item) => item.spec)
+  const refunds = [...specsOf(ports, attempt).values(), ...own].some((spec) =>
+    spec.program?.checks.some(({ check }) => check === 'refund-count' || check === 'refund-total'),
+  )
+  const scope =
+    'O resultado se refere aos cenários executados. A falha pode ser diferente da relatada no chamado.'
+  const payment = 'Pedidos de estorno não comprovam o recebimento de créditos pelo cliente.'
+  if (attempt.team.mode === 'agents') {
+    const symptom =
+      'Falta do valor ou crédito em dobro para o cliente só se confirma com uma verificação específica.'
+    return agentReport(ports, attempt, {
+      notices: [scope, ...(refunds ? [payment, symptom] : [])],
+      review: reviews[attempt.review],
+      limits,
+      max: LIMIT,
+    })
+  }
   return [
     `Chamado #${attempt.ticketNumber}: ${title ?? ''}`,
     `Versão ${attempt.version}, base ${attempt.base}.`,
+    scope,
+    ...(refunds ? [payment] : []),
     ...failureText(ports, attempt),
     '',
     `Revisão: ${reviews[attempt.review]}.`,

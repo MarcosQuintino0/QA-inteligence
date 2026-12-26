@@ -3,11 +3,13 @@ import { blank, code, esc, href, v2Form, v2Link } from '../design/components.js'
 import { type Change, changes, exchange, film, moments, stage } from '../design/proof.js'
 import { block } from '../design/v2-detail.js'
 import { when } from '../format.js'
-import type { AttemptView } from '../missions/model.js'
+import type { AttemptView, CaseView } from '../missions/model.js'
 import { money } from '../missions/money.js'
 import type { Proof, ProofMedia, ProofStep, SaleState } from '../proofs/model.js'
+import { stepFacts } from '../proofs/steps.js'
 import { baseName, type MissionProps } from './mission-shared.js'
 import {
+  everyCase,
   lastImage,
   mediaHref,
   proofHref,
@@ -85,7 +87,7 @@ export function stepsBlock(proof: Proof, current: ProofMedia | undefined) {
   const timed = current?.kind === 'video'
   const items = proof.steps.map((step) => ({
     label: step.label,
-    notes: stepNotes(step),
+    notes: [...stepFacts(step), ...stepNotes(step)],
     at: timed ? step.videoMs : undefined,
   }))
   const before = proof.preparation.map((text) => `<li>${esc(text)}</li>`).join('')
@@ -206,7 +208,9 @@ function pairOf(props: MissionProps, attempt: AttemptView, proof: Proof): Pair |
     : { before: proof, after: other, retest: retest.id }
 }
 
-function side(title: string, proof: Proof, here: Proof) {
+function side(props: MissionProps, title: string, proof: Proof, here: Proof) {
+  const owner = props.desk.attempt(proof.attempt)
+  const found = owner && everyCase(owner).find((item) => item.spec.id === proof.caseId)
   const image = lastImage(proof)
   const picture = image
     ? `<img src="${esc(mediaHref(proof.attempt, image.id))}" alt="${esc(`${title}: ${image.label}`)}" loading="lazy">`
@@ -220,7 +224,7 @@ function side(title: string, proof: Proof, here: Proof) {
           icon: 'arrow-right',
           kind: 'link',
         })
-  return `<div><h3>${esc(title)} · versão ${esc(proof.version)}</h3>${proofMark(proof)}${picture}<p class="v2-literal">${esc(proof.observed)}</p>${link}</div>`
+  return `<div><h3>${esc(title)} · versão ${esc(proof.version)}</h3>${proofMark(proof, found?.status)}${picture}<p class="v2-literal">${esc(proof.observed)}</p>${link}</div>`
 }
 
 /** Before and after the correction, side by side. */
@@ -238,20 +242,20 @@ export function comparisonBlock(props: MissionProps, attempt: AttemptView, proof
         kind: 'link',
       }),
     },
-    `<div class="v2-pair">${side('Antes', pair.before, proof)}${side('Reteste', pair.after, proof)}</div>`,
+    `<div class="v2-pair">${side(props, 'Antes', pair.before, proof)}${side(props, 'Reteste', pair.after, proof)}</div>`,
   )
 }
 
 /** Where it came from, how long it stays and what is never recorded. */
-export function aboutBlock({ key }: MissionProps, proof: Proof, rule: string) {
+export function aboutBlock({ key }: MissionProps, proof: Proof, { spec, status }: CaseView) {
   const facts: [string, string][] = [
     ['Versão', esc(proof.version)],
     ['Ambiente', esc(`${baseName(proof.base)}, instalação ${proof.generation}`)],
     ['Quem executou', esc(proof.agent)],
     ['Quando', esc(when(proof.started))],
-    ['Execução', esc(`${roundName(proof)}, rodada ${proof.round}`)],
+    ['Execução', esc(`${roundName(proof, status)}, rodada ${proof.round}`)],
     ['Registro verificado', esc(proof.subject || 'Não informado')],
-    ['Regra', esc(rule || 'Não informada')],
+    ['Regra', esc(spec.rule || 'Não informada')],
     ['Imagens guardadas até', esc(when(proof.expires))],
     [
       'Assinatura',

@@ -1,5 +1,6 @@
 /** Which execution a proof is: its name, the sales that it really used and whose the video is. */
 import { notice } from '../design/components.js'
+import type { CaseView } from '../missions/model.js'
 import type { Proof } from '../proofs/model.js'
 import { roundName, visuals } from './proof-shared.js'
 
@@ -11,8 +12,8 @@ export function salesOf({ steps }: Proof) {
 }
 
 /** Such as `Reprodução · venda V-105`. */
-export const executionName = (proof: Proof) =>
-  [roundName(proof), salesOf(proof)].filter(Boolean).join(' · ')
+export const executionName = (proof: Proof, status: CaseView['status'] | undefined) =>
+  [roundName(proof, status), salesOf(proof)].filter(Boolean).join(' · ')
 
 /** Tells whose the recording is. Empty when there is nothing to watch. */
 function ownMedia(proof: Proof, owner: string) {
@@ -25,19 +26,22 @@ function ownMedia(proof: Proof, owner: string) {
 }
 
 /** What separates this execution from the others of its case. Empty when it is the only one. */
-export function identityNotice(proof: Proof, own: Proof[]) {
+export function identityNotice(proof: Proof, own: Proof[], status: CaseView['status']) {
   const sales = salesOf(proof)
   if (proof.reproduces) {
     const first = own.find((item) => item.id === proof.reproduces)
     const before = first && salesOf(first)
+    const failed = status === 'failed'
     const data = [before && `Execução original: ${before}.`, sales && `Repetição: ${sales}.`]
     const text = [
-      'O motor repetiu o teste com outros dados e a falha apareceu de novo.',
+      failed
+        ? 'O motor repetiu o teste com outros dados e a falha apareceu de novo.'
+        : 'O motor repetiu o teste com outros dados e o valor foi diferente do esperado de novo. Isso não confirma uma falha.',
       ...data,
       ownMedia(proof, 'da repetição'),
     ]
     return notice('run', text.filter(Boolean).join(' '), {
-      lead: 'Reprodução da falha.',
+      lead: failed ? 'Reprodução da falha.' : 'Repetição do teste.',
       icon: 'sync',
     })
   }
@@ -48,7 +52,7 @@ export function identityNotice(proof: Proof, own: Proof[]) {
     'As outras execuções do caso abrem nos botões acima.',
   ]
   return notice('run', text.filter(Boolean).join(' '), {
-    lead: `${roundName(proof)}.`,
+    lead: `${roundName(proof, status)}.`,
     icon: 'play',
   })
 }

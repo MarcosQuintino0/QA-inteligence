@@ -30,7 +30,15 @@ const syntheticCapture: BeginCapture = async ({ folder, reader }) => {
     perform: (_operations, work) => work(),
     revisit: () => Promise.resolve(),
     finish: async () => {
-      const trace = Buffer.from(JSON.stringify({ note: planted, authorization: 'aberto' }))
+      const trace = Buffer.from(
+        JSON.stringify({
+          schema: 1,
+          note: planted,
+          authorization: 'aberto',
+          steps: [{ label: 'step-sentinel', exchanges: [{ path: 'api-sentinel' }] }],
+          media: [{ file: 'unselected.png' }],
+        }),
+      )
       const size = { width: 40, height: 30 }
       return {
         status: 'recorded',

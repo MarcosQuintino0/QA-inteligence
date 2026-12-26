@@ -61,7 +61,9 @@ test('a moderate investigation runs the cases of the agent and a real review', a
   assert.equal(attempt.question, undefined)
   assert.equal(attempt.turns?.length, 5)
   assert.equal(attempt.spentUsd?.toFixed(2), '0.05')
-  assert.match(missions.publication(id, 'report')?.text ?? '', /Dois cancelamentos ao mesmo tempo/)
+  const text = missions.publication(id, 'report')?.text ?? ''
+  assert.match(text, /Dois cancelamentos ao mesmo tempo/)
+  assert.match(text, /Pedidos de estorno não comprovam o recebimento de créditos/)
 
   const challenge = calls.find((call) => call.task === 'challenge')
   assert.ok(challenge)

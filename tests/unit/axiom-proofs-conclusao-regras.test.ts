@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import type { ProgramCheck, ProgramStep } from '../../src/modules/axiom/missions/agent-model.js'
+import type {
+  CaseProgram,
+  ProgramCheck,
+  ProgramStep,
+} from '../../src/modules/axiom/missions/agent-model.js'
 import {
   type CheckReading,
   type CheckValue,
+  missingFor,
   referenceOf,
   supportOf,
-  verifies,
 } from '../../src/modules/axiom/missions/agent-reference.js'
 import { catalog } from '../../src/modules/axiom/missions/catalog.js'
 
@@ -101,26 +105,35 @@ test('a difference between two values that the rules accept proves nothing', () 
   assert.deepEqual(supportOf([reading({})]), {})
 })
 
-/** Steps and a check that exercise the subject of every ticket of the catalog. */
+const verifies = (program: CaseProgram, sentence: string) =>
+  missingFor([program], sentence).length === 0
+
+/** Steps and checks that show what every ticket of the catalog asks. */
+const phone = 'Loja Sul (11) 4000-1234 ramal 27'
 const every = {
-  steps: [create, edit, send, cancel],
+  steps: [create, { ...edit, note: phone }, send, cancel],
   checks: [
     { ...count('refund-count'), expected: 1 },
     balance(0),
     history('estorno'),
+    history('cancelamento'),
     period('2026-12-05', '2026-12-05'),
     search('loja sul'),
+    search('LOJA SUL'),
     { ...count('receipt-count'), expected: 1 },
     { check: 'installments' as const, sale, expected: [3334, 3333, 3333] },
-    { check: 'note' as const, sale, expected: 'Loja Sul' },
+    { check: 'note' as const, sale, expected: phone },
   ],
 }
+
+/** The value is also in the line of the sale, and no check reads the line of the refund alone. */
+const undemonstrable = /histórico informa/
 
 test('every approved rule and criterion of the catalog can be verified by some check', () => {
   for (const { number, criteria } of catalog.tickets) {
     const approved = catalog.rules(number).filter((rule) => rule.state === 'approved')
     for (const sentence of [...criteria, ...approved.map((rule) => rule.text)]) {
-      assert.ok(verifies(every, sentence), sentence)
+      assert.equal(verifies(every, sentence), !undemonstrable.test(sentence), sentence)
       const state = { check: 'sale-state', sale, expected: 'cancelled' } as const
       assert.equal(verifies({ ...every, checks: [state] }, sentence), false, sentence)
     }

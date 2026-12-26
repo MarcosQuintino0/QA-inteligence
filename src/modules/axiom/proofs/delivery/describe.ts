@@ -3,7 +3,9 @@ import { plural } from '../../format.js'
 import type { Outcome } from '../../missions/model.js'
 import type { ProofStep } from '../model.js'
 import { protect } from '../protect.js'
+import { stepFacts } from '../steps.js'
 import { comparisonOf, openReviewText } from './compare.js'
+import { quoteLines, readingsOf } from './limits.js'
 import {
   additionalFailures,
   type GatheredCase,
@@ -12,7 +14,13 @@ import {
   supporting,
   vaultOf,
 } from './material.js'
-import type { CaseStanding, DeliveryCase, DeliveryDesk, SourceSummary } from './model.js'
+import type {
+  AgentReading,
+  CaseStanding,
+  DeliveryCase,
+  DeliveryDesk,
+  SourceSummary,
+} from './model.js'
 import { sourcesOf } from './sources.js'
 
 const listed = new Intl.ListFormat('pt-BR')
@@ -32,20 +40,27 @@ function resultOf(item: GatheredCase): string {
 const agentOf = ({ result }: GatheredCase['executions'][number]) =>
   `${result.agent}, execução ${result.round}`
 
-function cautionsOf(item: GatheredCase): string[] {
+/** What the evidence of a concluded case leaves out, and the reviewer that disagreed with it. */
+function remarksOf(item: GatheredCase): string[] {
   const cautions = supporting(item).flatMap(({ result }) => result.evidence.caution ?? [])
+  const objection = item.status !== 'unknown' && item.view.note ? [item.view.note] : []
+  return [...new Set([...objection, ...cautions])].map(protect)
+}
+
+function cautionsOf(item: GatheredCase): string[] {
   const gaps = item.executions.flatMap((execution) =>
     (execution.proof?.gaps ?? ['Esta execução não tem prova gravada.']).map(
       (gap) => `${agentOf(execution)}: ${gap}`,
     ),
   )
-  // The reviewer may dismiss a failure that the rules back. It stays, and the reader knows.
-  const objection = item.status !== 'unknown' && item.view.note ? [item.view.note] : []
-  return [...new Set([...objection, ...cautions, ...gaps])].map(protect)
+  // A failure tells its remarks beside what it proves.
+  return [...(item.status === 'failed' ? [] : remarksOf(item)), ...new Set(gaps.map(protect))]
 }
 
-const stepText = ({ label, origin }: ProofStep) =>
-  protect(label) + (origin === 'recovered' ? ' (feito antes da retomada e não repetido)' : '')
+function stepText(step: ProofStep): string {
+  const again = step.origin === 'recovered' ? ' (feito antes da retomada e não repetido)' : ''
+  return [protect(step.label) + again, ...stepFacts(step)].join('. ')
+}
 
 const nothing = { subject: '', expected: '', observed: '' }
 
@@ -95,7 +110,10 @@ function describe(item: GatheredCase, additional: boolean, version: string): Del
     cautions: cautionsOf(item),
     additional,
     standing,
-    proves: provesOf(standing, item.extra, version),
+    proves: [
+      provesOf(standing, item.extra, version),
+      ...(item.status === 'failed' ? remarksOf(item) : []),
+    ].join(' '),
   }
 }
 
@@ -115,7 +133,7 @@ function plannedHeadline({ attempt, cases }: Material, additional: string[]): st
   if (attempt.outcome === 'passed') {
     const verb = planned.length === 1 ? 'passou' : 'passaram'
     const count = plural(planned.length, 'caso executado', 'casos executados')
-    return `${count} ${verb} na versão ${attempt.version}. O problema não apareceu nestes casos. Isso não prova que ele foi corrigido.`
+    return `${count} ${verb} na versão ${attempt.version}. Nenhum deles mostrou diferença em relação às regras. Isso vale só para o que foi testado.`
   }
   return additional.length > 0
     ? 'Sem conclusão sobre o chamado: os casos do plano não comprovaram falha.'
@@ -174,6 +192,17 @@ export interface Description {
   cases: DeliveryCase[]
   coverage: string[]
   limits: string[]
+  readings: AgentReading[]
+}
+
+/** Limits of the mission, without the failures of the reviewer, which were proved. */
+function limitsOf({ attempt, cases }: Material): string[] {
+  const proved = cases
+    .filter((item) => item.extra && item.status === 'failed')
+    .map(({ view }) => `${view.spec.id}, caso do revisor, falhou: `)
+  return attempt.limits
+    .filter((limit) => !proved.some((start) => limit.startsWith(start)))
+    .map(protect)
 }
 
 /** Everything that the delivery says about an attempt. */
@@ -190,7 +219,8 @@ export function descriptionOf(desk: DeliveryDesk, material: Material): Descripti
       describe(item, additional.includes(item.view.spec.id), material.attempt.version),
     ),
     coverage: coverageOf(material),
-    limits: [...material.attempt.limits.map(protect), ...damaged, always],
+    limits: [...limitsOf(material), ...damaged, always],
+    readings: readingsOf(material.attempt),
   }
 }
 
@@ -201,7 +231,7 @@ function caseText(item: DeliveryCase): string[] {
   ]
   if (item.status === 'failed')
     lines.push(`  Esperado: ${item.expected}`, `  Observado: ${item.observed}`)
-  if (item.status !== 'passed') lines.push(`  O que comprova: ${item.proves}`)
+  if (item.status !== 'passed') lines.push(`  Conclusão: ${item.proves}`)
   return lines
 }
 
@@ -221,5 +251,6 @@ export function draftText({ attempt }: Material, described: Description): string
     '',
     'O que não foi provado:',
     ...described.limits.map((line) => `- ${line}`),
+    ...quoteLines(described.readings),
   ].join('\n')
 }

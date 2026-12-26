@@ -72,7 +72,9 @@ test('the package has only the selected files, each one with its SHA-256', async
   const texts = [...files].filter(([name]) => /\.(?:json|txt)$/.test(name))
   for (const [name, body] of texts) assert.ok(!body.includes(planted.slice(7)), name)
   const trace = [...files].find(([name]) => name.includes('captura-'))?.[1].toString() ?? ''
-  assert.match(trace, /"authorization": "\[dado oculto\]"/)
+  // Only the known fields of the capture leave, so an unexpected one is dropped, not masked.
+  assert.match(trace, /"schema"/)
+  assert.doesNotMatch(trace, /authorization|"note"/)
 })
 
 test('the printed report loads nothing from outside and keeps every page', async () => {

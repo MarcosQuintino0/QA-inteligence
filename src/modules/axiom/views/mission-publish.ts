@@ -12,8 +12,20 @@ import {
 } from '../design/components.js'
 import type { AttemptSummary, Publication, PublicationKind } from '../missions/model.js'
 import { reusableRetest } from '../missions/retest.js'
+import { usesRealClient } from '../missions/team.js'
 import { stepPage } from './mission-frame.js'
-import { act, baseName, type MissionProps, nextNumber, unavailable } from './mission-shared.js'
+import { dollars, modeName } from './mission-mode.js'
+import {
+  act,
+  agentDetail,
+  agentName,
+  baseName,
+  effortNames,
+  isReal,
+  type MissionProps,
+  nextNumber,
+  unavailable,
+} from './mission-shared.js'
 
 const words = {
   report: {
@@ -135,25 +147,76 @@ function install(props: MissionProps, attempt: AttemptSummary) {
   )
 }
 
+/** The team that the retest repeats, with the model of each real client. */
+function retestTeam({ team }: AttemptSummary) {
+  const roles = team.roles.map(
+    (role) =>
+      `${agentName(role, role.kind === 'executor')} (${agentDetail(role.client, role.kind)})`,
+  )
+  return { name: 'Equipe do reteste', text: `${effortNames[team.effort]} · ${roles.join(', ')}` }
+}
+
+/** What the retest sends and may cost. The simulated publication never reaches a provider. */
+function retestCost({ desk }: MissionProps, attempt: AttemptSummary) {
+  const team = retestTeam(attempt)
+  if (!usesRealClient(attempt.team))
+    return readout([team, { name: 'Custo', text: 'Simulação sem IA. Nada vai para um provedor.' }])
+  const limit = desk.realAgents?.limitUsd[attempt.team.effort]
+  const cost =
+    isReal(attempt) && limit !== undefined
+      ? {
+          name: 'Teto de custo do reteste',
+          text: `Até ${dollars(limit)}. É um teto novo, separado do que a investigação original gastou.`,
+        }
+      : {
+          name: 'Custo',
+          text: 'Desconhecido e sem teto. Os agentes reais só dão sugestões, e o roteiro não muda.',
+        }
+  const sent = isReal(attempt)
+    ? 'O chamado fictício, as regras, os cenários e as observações do laboratório vão para o provedor e consomem cota.'
+    : 'O chamado fictício, as regras e os títulos dos cenários vão para o provedor e podem consumir cota.'
+  return (
+    readout([team, cost]) +
+    notice('warn', `${sent} A publicação continua só na simulação.`, {
+      lead: `O reteste usa IA real: ${modeName(attempt)}.`,
+    })
+  )
+}
+
+/** Why the same team cannot run now, or an empty string. The engine refuses it as well. */
+function retestBlocked({ desk }: MissionProps, attempt: AttemptSummary) {
+  if (!usesRealClient(attempt.team)) return ''
+  if (isReal(attempt))
+    return desk.allowAssistant && desk.realAgents
+      ? ''
+      : 'Para retestar, abra o painel com AXIOM_AGENTS=1 e AXIOM_REAL_MISSIONS=1.'
+  return desk.allowAssistant ? '' : 'Para retestar, abra o painel com AXIOM_AGENTS=1.'
+}
+
 function retest(props: MissionProps, attempt: AttemptSummary) {
   const installation = props.desk.installation(attempt.base)
   const done = props.desk
     .ticket(attempt.ticket)
     ?.attempts.find((item) => reusableRetest(item, attempt.id, installation))
-  const action = done
-    ? linkButton({
-        href: href('mission-retest', { id: done.id }),
-        label: 'Ver reteste',
-        kind: 'primary',
-      })
-    : act(props, {
-        op: 'mission-retest',
-        id: attempt.id,
-        label: 'Retestar correção',
-        kind: 'primary',
-        fields: { expected: nextNumber(props.desk, attempt.ticket) },
-      })
-  return decision(back(attempt), action)
+  if (done) {
+    const link = { href: href('mission-retest', { id: done.id }), label: 'Ver reteste' }
+    return decision(back(attempt), linkButton({ ...link, kind: 'primary' }))
+  }
+  const blocked = retestBlocked(props, attempt)
+  if (blocked) {
+    const lead = 'O reteste repete a equipe original, que usa IA real.'
+    return (
+      readout([retestTeam(attempt)]) + notice('idle', blocked, { lead }) + decision(back(attempt))
+    )
+  }
+  const start = act(props, {
+    op: 'mission-retest',
+    id: attempt.id,
+    label: 'Retestar correção',
+    kind: 'primary',
+    fields: { expected: nextNumber(props.desk, attempt.ticket) },
+  })
+  return retestCost(props, attempt) + decision(back(attempt), start)
 }
 
 /** After a confirmed report of a failure: install the fix, then retest it. */
@@ -219,7 +282,7 @@ function publicationScreen(props: MissionProps, kind: PublicationKind) {
   const attempt = props.desk.attempt(props.id)
   const publication = attempt && props.desk.publication(attempt.id, kind)
   if (!attempt || !publication) return unavailable(words[kind].missing, 'missions', 'Investigações')
-  const subtitle = `Versão ${publication.version} · Nenhum acesso externo`
+  const subtitle = `Versão ${publication.version} · Publicação só na simulação`
   const content = body(props, attempt, publication)
   return stepPage(attempt, { title: title(publication), subtitle }, content)
 }

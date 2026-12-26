@@ -98,7 +98,8 @@ test('a case of the reviewer without a base never becomes a defect in any output
     ['diferente', 'diferente'],
   )
 
-  assert.deepEqual(proposable(missions, id), [])
+  // The case of the plan passed twice, so only that success may become a test.
+  assert.deepEqual(proposable(missions, id), ['CT-01'])
   for (const kind of ['regression', 'library'] as const)
     assert.throws(() => propose(missions, id, 'RV-01', kind), /com apoio das regras/)
 })
@@ -132,7 +133,10 @@ test('a confirmed failure, its repetition, a finding and an open case are told a
   const view = delivery(missions, id)
   assert.equal(view.verdict, 'failed')
   assert.match(view.headline, /^Falha confirmada em CT-02 \(/)
-  assert.match(view.headline, /na versão 4\.18\.2, o resultado foi diferente do que as regras pedem/)
+  assert.match(
+    view.headline,
+    /na versão 4\.18\.2, o resultado foi diferente do que as regras pedem/,
+  )
   assert.match(view.headline, /não comprova o sintoma relatado no chamado/)
   assert.match(view.headline, /Achado adicional em RV-02: .*não responde ao sintoma original/)
   assert.match(view.headline, /RV-03, caso do revisor, ficou sem conclusão/)
@@ -140,6 +144,9 @@ test('a confirmed failure, its repetition, a finding and an open case are told a
   // Advice for the person who reviews belongs to the page, not to who receives the file.
   for (const text of [view.text, body]) assert.doesNotMatch(text, /Compare com|antes de responder/)
   assert.match(body, /obteve a mesma falha/)
+  // What was proved is not listed as unproved, and the open case is.
+  assert.ok(!view.limits.some((text) => /^RV-0[12]/.test(text)))
+  assert.ok(view.limits.some((text) => text.startsWith('RV-03, caso do revisor, falhou na comp')))
   assert.deepEqual(proposable(missions, id).sort(), ['CT-02', 'RV-01', 'RV-02'])
   assert.deepEqual(
     metadataOf(missions, id).casos.map((item) => item.conclusao),
@@ -170,7 +177,8 @@ test('a finding of the reviewer alone leaves the ticket without a conclusion', a
   assert.match(view.headline, /^Sem conclusão sobre o chamado: .*Achado adicional em RV-01/)
   const found = view.cases.find((item) => item.id === 'RV-01')
   assert.equal(found?.standing, 'additional')
-  assert.match(found.cautions.join('\n'), /O revisor não concordou: Fora do chamado/)
+  assert.match(found.proves, /O revisor não concordou: Fora do chamado/)
+  assert.match(view.text, /RV-01.*[^]*O revisor não concordou: Fora do chamado/)
 })
 
 test('a retest tells an additional failure from a case without a base', async (t) => {
@@ -200,7 +208,9 @@ test('a failure with one check that the rules refuse is told, but never automate
   const { missions, id } = await delivered(t, { plan: () => answer(mixed) })
   const found = delivery(missions, id).cases.find((item) => item.id === 'CT-01')
   assert.equal(found?.standing, 'failure')
-  assert.match(found.cautions.join('\n'), /Verificação que não sustenta conclusão/)
+  // The text shows the wrong expected value, so it also tells that this value does not count.
+  assert.match(found.proves, /Verificação que não sustenta conclusão/)
+  assert.match(delivery(missions, id).text, /Conclusão: .*Verificação que não sustenta conclusão/)
   assert.ok(!proposable(missions, id).includes('CT-01'))
   assert.throws(() => propose(missions, id, 'CT-01', 'regression'), /com apoio das regras/)
 })

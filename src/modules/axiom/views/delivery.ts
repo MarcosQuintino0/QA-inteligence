@@ -82,9 +82,17 @@ function warnings(props: MissionProps, view: DeliveryView) {
 const save = (value: DeliveryFormat | '', label: string, icon: LucideName, look: string) =>
   `<button type="submit" name="format" value="${value}" class="v2-btn v2-${look}">${lucide(icon, 16)}${label}</button>`
 
+/** Only a saved text went through the protection, so nothing else may be copied. */
+function copyNote(view: DeliveryView, refused: boolean) {
+  if (refused) return 'Corrija e salve o texto antes de copiar.'
+  if (view.blockers.length) return 'O texto só pode ser copiado quando a entrega puder sair.'
+  return view.outdated ? 'Confira e salve o texto antes de copiar.' : ''
+}
+
 /** One form: every button first saves the text and the selection that are on the screen. */
 function editor(props: MissionProps, view: DeliveryView) {
   const kept = typed(props, 'mission-delivery-save')
+  const why = copyNote(view, kept !== undefined)
   const chosen = new Set(
     kept?.getAll('attachments') ??
       view.attachments.filter((item) => item.selected).map((item) => item.id),
@@ -94,9 +102,10 @@ function editor(props: MissionProps, view: DeliveryView) {
       id: 'text',
       icon: 'clipboard-list',
       title: 'Resumo para a validação',
-      asideHtml: `<button type="button" class="v2-btn v2-outline v2-compact" data-copy="delivery-text">${lucide('copy', 16)}Copiar texto</button>`,
+      asideHtml: `<button type="button" class="v2-btn v2-outline v2-compact" data-copy="delivery-text" data-saved="${why ? 'no" disabled' : 'yes"'} data-source="${esc(deliveryHref(view.attempt))}" aria-describedby="copy-note">${lucide('copy', 16)}Copiar texto</button>`,
     },
     '<p class="v2-quiet">Compare a conclusão com o que o chamado relata antes de compartilhar.</p>' +
+      `<p class="v2-quiet" id="copy-note" role="status">${why}</p>` +
       textArea({
         id: 'delivery-text',
         name: 'text',
@@ -119,7 +128,7 @@ function editor(props: MissionProps, view: DeliveryView) {
     hidden('id', view.attempt),
     hidden('digest', view.digest),
   ]
-  return `<form method="post" action="./" class="v2-stream v2-delivery">${fields.join('')}${text}${filesBlock(view, vaultOf(props)?.of(view.attempt) ?? [], chosen)}${send}</form>`
+  return `<form method="post" action="./" class="v2-stream v2-delivery"${kept ? ' data-unsaved' : ''}>${fields.join('')}${text}${filesBlock(view, vaultOf(props)?.of(view.attempt) ?? [], chosen)}${send}</form>`
 }
 
 function reset(props: MissionProps, view: DeliveryView) {
@@ -187,9 +196,10 @@ function retest(desk: DeliveryDesk, attempt: AttemptView) {
           { text: `Antes · ${item.before}` },
           { text: `Agora · ${item.after}` },
           ...(item.reason ? [{ text: item.reason }] : []),
+          { text: `Abre a prova de ${item.proof.caseId} na versão ${item.proof.version}` },
         ],
         markHtml: mark(...verdicts[item.verdict]),
-        href: proofHref(attempt.id, item.caseId),
+        href: proofHref(item.proof.attempt, item.proof.caseId),
       }),
     ),
   )
@@ -261,13 +271,15 @@ function decisionForm(props: MissionProps, proposal: Proposal) {
         })
       : ''
   const accept = blockers.length ? '' : button('accepted', 'Aceitar', 'check')
-  return `<form method="post" action="./">${fields.join('')}${textArea({
-    name: 'text',
-    label: 'Texto da proposta',
-    value: text ?? proposal.text,
-    rows: 5,
-    maxLength: 4000,
-  })}<div class="v2-row">${accept}${button('rejected', 'Recusar', 'x')}${button('', 'Salvar texto', 'pen-line')}</div></form><div class="v2-row">${rerun}${exportLink(proposal)}</div>`
+  return `<form method="post" action="./"${text === undefined ? '' : ' data-unsaved'}>${fields.join('')}${textArea(
+    {
+      name: 'text',
+      label: 'Texto da proposta',
+      value: text ?? proposal.text,
+      rows: 5,
+      maxLength: 4000,
+    },
+  )}<div class="v2-row">${accept}${button('rejected', 'Recusar', 'x')}${button('', 'Salvar texto', 'pen-line')}</div></form><div class="v2-row">${rerun}${exportLink(proposal)}</div>`
 }
 
 function proposalItem(props: MissionProps, proposal: Proposal) {

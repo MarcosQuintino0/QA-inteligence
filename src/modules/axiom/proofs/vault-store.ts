@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS proofs(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT
 CREATE UNIQUE INDEX IF NOT EXISTS one_complete ON proofs(attempt,caseId,role,round)
  WHERE state='complete';
 CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY, proof TEXT, attempt TEXT, bytes INTEGER,
- state TEXT);
+ state TEXT, kind TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS notes(seq INTEGER PRIMARY KEY AUTOINCREMENT, proof TEXT, time TEXT,
  text TEXT);`
 
@@ -56,6 +56,7 @@ export class VaultStore {
     try {
       this.db.exec('PRAGMA busy_timeout=3000')
       this.db.exec(schema)
+      this.upgrade()
       this.db.prepare("INSERT OR IGNORE INTO vault VALUES(1,?,'')").run(product)
       const owner = this.db.prepare('SELECT product FROM vault').get()?.product
       if (owner !== product) throw new Error('The vault belongs to another product')
@@ -83,8 +84,9 @@ export class VaultStore {
           'INSERT INTO proofs(id,attempt,caseId,role,round,state,created,body,digest) VALUES(?,?,?,?,?,?,?,?,?)',
         )
         .run(proof.id, ...runOf(proof), proof.state, created, body, digestOf(body))
-      const insert = this.db.prepare("INSERT INTO media VALUES(?,?,?,?,'available')")
-      for (const media of proof.media) insert.run(media.id, proof.id, proof.attempt, media.bytes)
+      const insert = this.db.prepare("INSERT INTO media VALUES(?,?,?,?,'available',?)")
+      for (const media of proof.media)
+        insert.run(media.id, proof.id, proof.attempt, media.bytes, media.kind)
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.exec('ROLLBACK')
@@ -137,15 +139,21 @@ export class VaultStore {
     this.db.prepare('UPDATE media SET state=? WHERE id=?').run(state, id)
   }
 
-  /** Files that occupy space: all of them, or only the ones of proofs created until a moment. */
-  files(until = Number.MAX_SAFE_INTEGER): StoredFile[] {
-    return this.select('proof IN (SELECT id FROM proofs WHERE created<=?)', until)
+  /** Every file that occupies space. */
+  files(): StoredFile[] {
+    return this.select('1=?', 1)
   }
 
-  filesOf(owner: { attempt: string } | { proof: string }): StoredFile[] {
-    return 'proof' in owner
-      ? this.select('proof=?', owner.proof)
-      : this.select('attempt=?', owner.attempt)
+  filesOf(proof: string): StoredFile[] {
+    return this.select('proof=?', proof)
+  }
+
+  /** Video and images of an attempt, or of the proofs created until a moment. */
+  pictures(of: { attempt: string } | { until: number }): StoredFile[] {
+    const kind = "kind<>'trace' AND "
+    return 'attempt' in of
+      ? this.select(kind + 'attempt=?', of.attempt)
+      : this.select(kind + 'proof IN (SELECT id FROM proofs WHERE created<=?)', of.until)
   }
 
   notes(proof: string): ProofNote[] {
@@ -161,6 +169,24 @@ export class VaultStore {
 
   close(): void {
     this.db.close()
+  }
+
+  /** A vault made before the kind was a column learns it from its own proofs. */
+  private upgrade(): void {
+    const columns = this.db.prepare('PRAGMA table_info(media)').all()
+    if (columns.some((column) => column.name === 'kind')) return
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      this.db.exec("ALTER TABLE media ADD COLUMN kind TEXT DEFAULT ''")
+      const update = this.db.prepare('UPDATE media SET kind=? WHERE id=?')
+      for (const row of this.db.prepare('SELECT body,digest FROM proofs').all())
+        for (const media of decode(String(row.body), String(row.digest))?.media ?? [])
+          update.run(media.kind, media.id)
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
   }
 
   private select(where: string, value: string | number): StoredFile[] {

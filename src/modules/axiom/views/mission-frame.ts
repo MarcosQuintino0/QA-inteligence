@@ -9,24 +9,15 @@ import {
   v2Link,
 } from '../design/components.js'
 import type { AttemptSummary, AttemptView } from '../missions/model.js'
-import {
-  baseName,
-  clientNames,
-  effortNames,
-  isOpen,
-  isReal,
-  missionHref,
-} from './mission-shared.js'
+import { modeName } from './mission-mode.js'
+import { baseName, effortNames, isOpen, missionHref } from './mission-shared.js'
 
 function subtitle(attempt: AttemptView) {
   const { team, version, base, number, kind } = attempt
-  const who = isReal(attempt)
-    ? [...new Set(team.roles.map((role) => clientNames[role.client]))].join(' e ')
-    : 'Simulação sem IA'
   const again = number > 1 ? [`Tentativa ${number}`] : []
   return [
     'Zoho simulado',
-    who,
+    modeName(attempt),
     effortNames[team.effort],
     `Versão ${version}`,
     baseName(base),

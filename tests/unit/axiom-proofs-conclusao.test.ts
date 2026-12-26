@@ -184,6 +184,8 @@ test('words that no rule defines in the history prove no defect', async (t) => {
   assert.equal(named.attempt.outcome, 'passed')
 })
 
+/** Asks for the refund again, which is what the limit of FIN-018 is about. */
+const again = written(single.checks, { steps: [create, cancel, cancel] })
 const unrelated: [string, AgentCase][] = [
   ['only the state', written([{ check: 'sale-state', sale, expected: 'cancelled' }])],
   ['the balance of a rule about requests', written([{ check: 'balance', sale, expected: 0 }])],
@@ -194,7 +196,7 @@ for (const [name, item] of unrelated)
     const alone = await run(t, [item])
     assert.equal(alone.attempt.outcome, 'unknown')
     assert.match(alone.attempt.cases[0]?.note ?? '', /nenhum caso verificou o que FIN-018 pede/)
-    const together = await run(t, [item, single])
+    const together = await run(t, [item, again])
     assert.deepEqual(statuses(together.attempt), ['passed', 'passed'])
     assert.equal(together.attempt.outcome, 'passed')
   })

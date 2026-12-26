@@ -17,9 +17,31 @@ Se uma verificação do caso comprova um defeito, ele continua como falha, mesmo
 
 A tabela de execuções mostra a comparação original. Por isso, uma execução pode aparecer como "Falhou" em um caso sem conclusão. No plano e no resultado, os valores desse caso aparecem sem cor de acerto ou de erro.
 
-## Para aprovar, algum caso precisa verificar a regra citada
+## Para aprovar, os casos precisam demonstrar a regra citada
 
-Um caso pode explorar outro ponto livremente. Mas, se nenhum caso da tentativa verificou o que a regra citada pede, a aprovação não sai. Conferir só que a venda ficou cancelada, por exemplo, não prova o estorno.
+Tocar no assunto da regra não basta. Buscar "Loja Sul" quando a observação diz "Loja Sul" não mostra que a busca ignora maiúsculas. O motor confere, no conjunto dos casos do executor, se apareceu a condição que a regra descreve:
+
+| A regra ou o critério fala de                | O que precisa aparecer em algum caso                                                                                   |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Busca sem diferenciar letras                 | Uma busca em minúsculas por trecho salvo em maiúsculas e outra no sentido contrário. Uma busca só pode mostrar as duas |
+| Busca pela observação                        | Uma busca que encontra a venda por um texto da observação                                                              |
+| Período                                      | Uma venda na data inicial e uma na data final. Data no meio não conta                                                  |
+| Saldo depois da edição                       | O saldo de uma venda que foi editada                                                                                   |
+| Saldo ou extrato depois do estorno           | O saldo de uma venda cancelada                                                                                         |
+| Limite de um estorno por pagamento (FIN-018) | Uma única solicitação depois de repetir o cancelamento, e o valor integral de volta                                    |
+| Cancelar solicita o estorno uma vez          | Uma única solicitação depois do cancelamento, e o valor integral de volta                                              |
+| Histórico do cancelamento                    | As linhas do cancelamento e da solicitação de estorno                                                                  |
+| Comprovante                                  | Um comprovante depois de um único pedido                                                                               |
+| Parcelas                                     | Parcelas de valores diferentes. Com valores iguais, a ordem não aparece                                                |
+| Telefone com ramal                           | Um telefone com ramal salvo e lido de volta                                                                            |
+| Texto da observação                          | O texto salvo e lido de volta                                                                                          |
+
+- As condições podem vir de casos diferentes. Um caso pode explorar outro ponto livremente, desde que outro demonstre o que ele cita.
+- Pelo menos um critério de aceite do chamado precisa ser demonstrado. Citar só uma regra mais fácil não aprova.
+- Se falta uma condição, o caso fica sem conclusão, com a frase "Passou, mas nenhum caso verificou o que ... pede" e o que falta.
+- Se a tentativa é aprovada e algum critério ficou sem demonstração, o histórico diz qual.
+- Nada disso impede uma falha. Um defeito com apoio das regras continua valendo com qualquer citação.
+- Os agentes não recebem essa lista. Ela só limita o que um resultado positivo pode afirmar.
 
 ## Quando o revisor discorda
 
@@ -32,6 +54,9 @@ Um caso pode explorar outro ponto livremente. Mas, se nenhum caso da tentativa v
 ## Limites
 
 - A referência cobre as ações e verificações do Mercado Demo. Outro produto precisa da sua própria referência.
-- O motor não avisa sobre um critério do chamado que nenhum caso citou. A aprovação vale para o que foi testado.
+- Demonstrar uma condição não é cobrir todos os valores possíveis. A aprovação vale para o que foi testado.
+- Em um chamado com vários critérios, a aprovação pode sair com um deles sem demonstração. O aviso fica no histórico, não no título do resultado.
+- O chamado 4524 não pode ser aprovado por agentes reais. O valor do estorno também está na linha da venda, e nenhuma verificação lê só a linha do estorno.
+- Repetir o cancelamento em sequência demonstra FIN-018, mas não testa cancelamentos simultâneos.
 - O laboratório não descreve o texto exato do histórico. Só "cancelamento", "solicitação de estorno" e o valor estornado têm apoio nas regras.
 - A regra das parcelas pede a ordem e a soma, sem dizer qual parcela recebe o centavo restante.

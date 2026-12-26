@@ -8,7 +8,7 @@ Quando as provas estão ligadas, cada caso executado em uma investigação do Me
 - **Imagens PNG** de cada passo: formulário preenchido, resposta do sistema e registros depois da ação. A última traz o esperado e o observado.
 - **Registro dos passos** em JSON, com os pedidos e respostas da API local e os registros da venda antes e depois.
 
-A legenda escura no topo é da AXIOM. Tudo abaixo dela é a tela do produto fictício. Ela fica no topo porque os controles do vídeo cobrem a parte de baixo.
+A legenda escura no topo é da AXIOM. Abaixo dela está a tela do produto fictício. Ela fica no topo porque os controles do vídeo cobrem a parte de baixo.
 
 ## Como ler a legenda
 
@@ -30,13 +30,23 @@ Quando um caso falha, o motor já repete o teste com dados novos. Essa segunda e
 
 As buscas e os filtros do cenário são refeitos na tela no final, porque só leem dados.
 
+## Só as vendas do próprio teste
+
+A base do laboratório é usada por várias investigações. A gravação mostra apenas as vendas que têm recibo da própria execução, inclusive depois de uma retomada.
+
+- A lista de vendas abre vazia. Ela só mostra resultados depois de uma busca ou de um filtro.
+- O teste recebe a resposta completa do sistema, sem corte. Na tela, no vídeo, no registro e na prova, as vendas de fora aparecem só como quantidade, por exemplo **Vendas de fora deste teste, sem detalhes na gravação: 2**. Essa linha é da AXIOM.
+- Quando isso acontece, a prova traz uma lacuna.
+- Se a busca refeita na tela trouxer um resultado diferente do que o teste recebeu, a prova também avisa.
+- A página de uma venda de fora não abre.
+
 ## Proteções
 
 - O servidor existe só durante a execução, em `127.0.0.1` e em porta sorteada. Ele responde apenas ao navegador da gravação.
 - Cada passo tem um código de uso único. A API recusa pedido de outra origem, repetido, fora do passo ou com valores diferentes dos previstos.
 - O navegador não acessa nenhum outro endereço.
 - O registro guarda uma lista fechada de campos. Chaves de operação, códigos de acesso e cabeçalhos ficam de fora.
-- Texto com aparência de senha, chave, endereço, e-mail, cartão ou CPF vira `[texto ocultado]`, inclusive na tela. O laboratório recebe o texto original e a prova informa que houve ocultação.
+- Texto com aparência de senha, chave, endereço, e-mail, cartão, CPF, CNPJ ou pasta do computador vira `[texto ocultado]`, inclusive enquanto é digitado na tela. O laboratório recebe o texto original e a prova informa que houve ocultação.
 
 ## Limites
 
@@ -48,6 +58,7 @@ As buscas e os filtros do cenário são refeitos na tela no final, porque só le
 - A posição de cada passo no vídeo é aproximada.
 - A gravação aumenta a duração do teste. O caso do estorno em dobro, com dois passos, levou cerca de 22 segundos.
 - O vídeo precisa do codificador instalado com o Chromium do Playwright. Sem ele, ficam as imagens.
+- Gravações com `schema: 1` no registro dos passos são anteriores a esse isolamento e podem mostrar vendas de outros testes. Refaça o teste antes de enviar essas mídias a alguém.
 - A ocultação reconhece formatos conhecidos. Use somente dados sintéticos nos testes.
 
 ## Validar
@@ -55,4 +66,6 @@ As buscas e os filtros do cenário são refeitos na tela no final, porque só le
 ```sh
 node --import tsx --test tests/unit/axiom-proofs-captura.test.ts
 node --import tsx --test tests/browser/axiom-proofs-captura.test.ts
+node --import tsx --test tests/unit/axiom-proofs-isolamento.test.ts
+node --import tsx --test tests/browser/axiom-proofs-isolamento.test.ts
 ```

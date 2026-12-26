@@ -4,7 +4,8 @@ import type { Attachment } from './attachments.js'
 import type { ContentReader } from './content.js'
 import { type Block, pictureOf, type ReportDocument, type Tone } from './document.js'
 import type { Draft } from './draft.js'
-import type { DeliveryCase, SourceSummary } from './model.js'
+import { omittedReadings, readingsNotice, readingsTitle } from './limits.js'
+import type { AgentReading, DeliveryCase, SourceSummary } from './model.js'
 
 /** Pictures stay in memory while the report is written, so their sum is bounded. */
 const maxPictures = 60
@@ -111,6 +112,20 @@ const localTime = (iso: string) => (iso ? clock.format(new Date(iso)) : 'Sem reg
 const unless = (text: string, title: string, lines: string[]): Block[] =>
   lines.every((line) => text.includes(line)) ? [] : [heading(title), ...list(lines)]
 
+/** What the agents concluded, when the text of the person no longer has it. */
+function readingBlocks(text: string, readings: AgentReading[]): Block[] {
+  const omitted = omittedReadings(text, readings)
+  if (omitted.length === 0) return []
+  return [
+    heading(readingsTitle),
+    { kind: 'text', text: readingsNotice },
+    ...omitted.flatMap((item): Block[] => [
+      heading(item.title, 2),
+      { kind: 'text', text: item.text },
+    ]),
+  ]
+}
+
 /** Build the report with the saved text and only the selected files. */
 export function reportOf(draft: Draft, reader: ContentReader, created: string): ReportDocument {
   const { view, selected } = draft
@@ -135,6 +150,7 @@ export function reportOf(draft: Draft, reader: ContentReader, created: string): 
       { kind: 'text', text: view.text },
       ...unless(view.text, 'Cobertura', view.coverage),
       ...unless(view.text, 'O que não foi provado', view.limits),
+      ...readingBlocks(view.text, view.readings),
       ...sourceBlocks(draft.described.sources),
       { kind: 'page' },
       heading('Evidência por caso'),

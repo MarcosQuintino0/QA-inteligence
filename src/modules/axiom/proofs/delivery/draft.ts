@@ -5,6 +5,7 @@ import { sha256 } from '../../missions/store.js'
 import { isLive } from '../../missions/store-attempts.js'
 import { protect } from '../protect.js'
 import { type Attachment, attachmentsOf } from './attachments.js'
+import { type Origin, originOf } from './compare.js'
 import { type Description, descriptionOf, draftText } from './describe.js'
 import { type Material, vaultOf } from './material.js'
 import type { DeliveryDesk, DeliveryView } from './model.js'
@@ -33,20 +34,29 @@ function readSaved(body: string | undefined): Saved | undefined {
 
 const keyOf = (attempt: string) => `${attempt}.draft`
 
-/** Changes with the evidence and the conclusion, and not when an old media file expires. */
-const basisOf = ({ attempt, cases }: Material) =>
+const evidenceOf = ({ attempt, cases }: Material) => [
+  attempt.id,
+  attempt.status,
+  attempt.outcome,
+  attempt.review,
+  attempt.limits,
+  cases.map(({ view, status, executions }) => [
+    view.spec.id,
+    status,
+    executions.map(({ result, proof }) => [result.digest, proof?.id]),
+  ]),
+]
+
+/**
+ * Changes with the evidence and the conclusion, and not when an old media file expires. A retest
+ * also covers its origin, so a draft saved before this rule asks for a new reading. The basis of
+ * an investigation did not change.
+ */
+const basisOf = (material: Material, origin: Origin | undefined) =>
   sha256(
     JSON.stringify([
-      attempt.id,
-      attempt.status,
-      attempt.outcome,
-      attempt.review,
-      attempt.limits,
-      cases.map(({ view, status, executions }) => [
-        view.spec.id,
-        status,
-        executions.map(({ result, proof }) => [result.digest, proof?.id]),
-      ]),
+      ...evidenceOf(material),
+      ...(origin ? [origin.problem, origin.material && evidenceOf(origin.material)] : []),
     ]),
   )
 
@@ -58,7 +68,7 @@ export interface Draft {
   selected: Attachment[]
 }
 
-function blockersOf({ attempt, cases }: Material): string[] {
+function blockersOf({ attempt, cases }: Material, origin: Origin | undefined): string[] {
   const blockers: string[] = []
   if (isLive(attempt.status)) blockers.push('Espere a investigação terminar para exportar.')
   else if (attempt.status !== 'ended')
@@ -66,6 +76,7 @@ function blockersOf({ attempt, cases }: Material): string[] {
   const changed = cases.filter((item) => item.tampered).map((item) => item.view.spec.id)
   if (changed.length > 0)
     blockers.push(`A evidência de ${changed.join(', ')} foi alterada depois do registro.`)
+  if (origin?.problem) blockers.push(origin.problem)
   return blockers
 }
 
@@ -74,7 +85,8 @@ export function draftOf(desk: DeliveryDesk, material: Material): Draft {
   const { attempt } = material
   const saved = readSaved(vaultOf(desk).recall('deliveries', keyOf(attempt.id)))
   const described = descriptionOf(desk, material)
-  const basis = basisOf(material)
+  const origin = originOf(desk, material)
+  const basis = basisOf(material, origin)
   const all = attachmentsOf(material)
   const wanted = new Set(saved?.attachments)
   const selected = all.filter(
@@ -96,7 +108,7 @@ export function draftOf(desk: DeliveryDesk, material: Material): Draft {
       outdated: saved !== undefined && saved.basis !== basis,
       digest: sha256(JSON.stringify([basis, text, [...chosen]])),
       ready: attempt.status === 'ended',
-      blockers: blockersOf(material),
+      blockers: blockersOf(material, origin),
       ...described,
       attachments: all.map(({ id, caseId, label, kind, bytes, available, note }) => ({
         id,
@@ -136,7 +148,7 @@ export function keepDraft(
   const saved: Saved = {
     text: protect(text),
     attachments: [...new Set(input.attachments)],
-    basis: basisOf(material),
+    basis: basisOf(material, originOf(desk, material)),
   }
   vaultOf(desk).keep('deliveries', keyOf(material.attempt.id), JSON.stringify(saved))
 }

@@ -26,7 +26,10 @@ export interface VaultOptions {
   folder: string
   product: string
   clock: () => number
-  /** Digest of the evidence that the mission recorded for an execution. */
+  /**
+   * Digest of the evidence that the mission recorded for an execution. Undefined without a
+   * result, and empty when the recorded evidence was changed.
+   */
   recorded: (run: ProofRun) => string | undefined
 }
 
@@ -43,6 +46,10 @@ const reasons = {
   damaged: 'O arquivo mudou ou sumiu depois da gravação, por isso não é mostrado.',
 }
 const refused = (state: keyof typeof reasons): OpenedMedia => ({ state, reason: reasons[state] })
+const changedRecord: OpenedMedia = {
+  state: 'damaged',
+  reason: 'O registro deste teste mudou depois de gravado, por isso a mídia não é mostrada.',
+}
 
 const salesOf = (proof: StoredProof) =>
   new Set(proof.steps.flatMap((step) => step.after.map((sale) => sale.id)))
@@ -138,9 +145,9 @@ export class ProofVault {
     return this.of(attempt).find((proof) => proof.id === id)
   }
 
-  /** Cases with a record that was changed after it was written. It supports nothing. */
+  /** Cases whose proof or result was changed after it was written. It supports nothing. */
   damaged(attempt: string): string[] {
-    const rows = this.store.of(attempt).filter((row) => row.proof === undefined)
+    const rows = this.store.of(attempt).filter((row) => this.changed(row))
     return [...new Set(rows.map((row) => row.caseId))]
   }
 
@@ -152,7 +159,10 @@ export class ProofVault {
     if (owner?.attempt !== attempt) return refused('missing')
     if (owner.state !== 'available') return refused(owner.state)
     const media = this.find(attempt, owner.proof)?.media.find((item) => item.id === id)
-    if (!media) return refused('missing')
+    if (!media) {
+      const row = this.store.of(attempt).find((entry) => entry.id === owner.proof)
+      return row && this.changed(row) ? changedRecord : refused('missing')
+    }
     const body = this.files.read(id, media.bytes, media.sha256)
     if (body) return { state: 'available', media, body }
     this.store.mark(id, 'damaged')
@@ -171,9 +181,12 @@ export class ProofVault {
     return proof
   }
 
-  /** Delete the media of an attempt, at the request of a person. Returns the freed bytes. */
+  /**
+   * Delete the video and images of an attempt, at the request of a person. The technical record
+   * of the steps is data of the test and stays. Returns the freed bytes.
+   */
   discard(attempt: string): number {
-    const files = this.store.filesOf({ attempt })
+    const files = this.store.pictures({ attempt })
     for (const { id } of files) this.erase(id, 'removed')
     return files.reduce((sum, file) => sum + file.bytes, 0)
   }
@@ -201,7 +214,7 @@ export class ProofVault {
     if (known !== undefined) {
       const row = this.store.of(proof.attempt).find((entry) => entry.id === known)
       if (row?.proof?.evidenceDigest === proof.evidenceDigest) return
-      for (const file of this.store.filesOf({ proof: known })) this.files.delete(file.id)
+      for (const file of this.store.filesOf(known)) this.files.delete(file.id)
       this.store.drop(known)
     }
     const { bytes, limitBytes } = this.usage()
@@ -257,6 +270,14 @@ export class ProofVault {
     return proof.state === 'interrupted' || this.recorded(proof) === proof.evidenceDigest
   }
 
+  /** An execution without a result was never recorded, which is different from changed. */
+  private changed({ proof }: ProofRow): boolean {
+    if (!proof) return true
+    if (proof.state === 'interrupted') return false
+    const digest = this.recorded(proof)
+    return digest !== undefined && digest !== proof.evidenceDigest
+  }
+
   private view(row: ProofRow, proof: StoredProof, earlier: StoredProof[]): Proof {
     return {
       ...proof,
@@ -276,9 +297,9 @@ export class ProofVault {
     this.store.mark(id, state)
   }
 
-  /** Delete the media whose retention ended. */
+  /** Delete the video and images whose retention ended. The data of the test stays. */
   private sweep(): void {
     const until = this.clock() - this.settings().retentionDays * DAY
-    for (const { id } of this.store.files(until)) this.erase(id, 'expired')
+    for (const { id } of this.store.pictures({ until })) this.erase(id, 'expired')
   }
 }

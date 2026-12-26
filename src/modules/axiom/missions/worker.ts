@@ -6,7 +6,7 @@ import { AgentStop, CallStopped } from './agent-turn.js'
 import { StaleSession } from './store.js'
 import { type Attempt, findAttempt, loadAttempt, patchAttempt } from './store-attempts.js'
 import { casesOf, interruptAdvice, receiveGuidance, saveCase } from './store-records.js'
-import { LostAnswer, Unsettled } from './tools.js'
+import { EnvironmentChanged, LostAnswer, Unsettled } from './tools.js'
 import { needsBase, reserve } from './worker-base.js'
 import {
   applyWish,
@@ -100,8 +100,8 @@ function recover(
   return ports.store.owned(id, session, () => {
     const usedMs = loadAttempt(ports.store, id).usedMs + elapsed
     patchAttempt(ports.store, id, { usedMs })
-    // The boundary applies the pause or cancellation that stopped the call.
-    if (error instanceof CallStopped) return session
+    // The boundary applies what stopped the step: a pause, a cancellation or another version.
+    if (error instanceof CallStopped || error instanceof EnvironmentChanged) return session
     if (error instanceof AgentStop) {
       finish(ports, attempt, { status: 'ended', outcome: 'unknown', reason: error.reason })
       log(ports, attempt, 'Motor', `${error.message} A evidência foi mantida, sem conclusão.`)

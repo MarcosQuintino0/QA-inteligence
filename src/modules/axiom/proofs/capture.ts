@@ -13,11 +13,10 @@ import type {
   CaptureReport,
   CaptureResult,
   CaptureStep,
-  Query,
   SaleRecords,
   StepKind,
 } from './capture/model.js'
-import { recordsOf, watchReader } from './capture/records.js'
+import { outsideGap, type Reading, recordsOf, watchReader } from './capture/records.js'
 import {
   fitsPage,
   hidesQuery,
@@ -61,14 +60,14 @@ function tagOf({ caseId, version, base, role, round, purpose }: CaptureOptions):
 const openingOf = ({ caseId, purpose }: CaptureOptions): Caption =>
   purpose === 'reproduction'
     ? {
-        text: `Repetição do teste ${caseId} depois de uma falha`,
-        detail: 'Outra execução, com dados criados agora. Não é a gravação da primeira falha.',
+        text: `Repetição do teste ${caseId} após uma diferença`,
+        detail: 'Nova execução, com outros dados. A conclusão depende da análise dos resultados.',
       }
     : { text: `Início do teste ${caseId} no sistema de vendas` }
 
 class Capture implements CaptureSession {
   readonly reader: LabReader
-  private readonly queries: Query[]
+  private readonly readings: ReadonlyMap<string, Reading>
   private readonly tag: RunTag
   /** Simultaneous cancellations that the page sent, for the last caption. */
   private readonly together: string[] = []
@@ -76,6 +75,7 @@ class Capture implements CaptureSession {
   private readonly deadline: number
   private readonly steps: CaptureStep[] = []
   private readonly gaps = new Set<string>()
+  /** Sales with a receipt of this execution. Nothing else may be read, shown or written. */
   private readonly sales = new Set<string>()
   private readonly server: ProductServer
   private stage: Stage | undefined
@@ -83,12 +83,12 @@ class Capture implements CaptureSession {
   private report: Promise<CaptureReport> | undefined
 
   constructor(private readonly options: CaptureOptions) {
-    const watched = watchReader(options.reader)
+    const watched = watchReader(options.reader, this.sales)
     this.reader = watched.reader
-    this.queries = watched.queries
+    this.readings = watched.readings
     this.tag = tagOf(options)
     this.deadline = Date.now() + (options.limitMs ?? 150_000)
-    this.server = new ProductServer(options.reader, options.version)
+    this.server = new ProductServer(options.reader, options.version, this.sales)
   }
 
   /** Open the page. A failure leaves the session usable, without images. */
@@ -131,17 +131,19 @@ class Capture implements CaptureSession {
     send: () => Promise<LabReceipt[]>,
   ): Promise<LabReceipt[]> {
     if (this.report) return send()
-    const batch = new Batch(operations, send)
+    // The page opens a new sale as soon as it has the answer, so the receipt is noted before it.
+    const batch = new Batch(operations, async () => this.own(await send()))
     const [first] = operations
     const step = this.step(first?.kind ?? 'review', labelOf(operations))
     const known = first && first.kind !== 'create-sale' ? first.sale : undefined
     this.fill(step, 'before', known)
     if (hidesText(operations)) this.gaps.add('Um texto do teste foi ocultado na gravação.')
-    if (fitsPage(operations)) await this.film(step, batch, known)
+    if (known !== undefined && !this.sales.has(known))
+      this.gaps.add('Uma ação usou uma venda de fora deste teste e foi feita sem imagem.')
+    else if (fitsPage(operations)) await this.film(step, batch, known)
     else this.gaps.add('Uma ação não cabe em um clique da tela e foi feita sem imagem.')
     try {
       const receipts = await batch.settle()
-      for (const receipt of receipts) this.sales.add(receipt.sale)
       this.fill(step, 'after', known ?? receipts[0]?.sale)
       return receipts
     } catch (error) {
@@ -151,6 +153,11 @@ class Capture implements CaptureSession {
       this.server.open(undefined)
       this.end(step)
     }
+  }
+
+  private own(receipts: LabReceipt[]): LabReceipt[] {
+    for (const { sale } of receipts) this.sales.add(sale)
+    return receipts
   }
 
   /** Let the page send a batch. The caller settles it, whatever happens here. */
@@ -170,10 +177,8 @@ class Capture implements CaptureSession {
 
   async revisit(receipts: LabReceipt[]): Promise<void> {
     if (this.report) return
-    for (const sale of new Set(receipts.map((receipt) => receipt.sale))) {
-      this.sales.add(sale)
+    for (const sale of new Set(this.own(receipts).map((receipt) => receipt.sale)))
       await this.review(sale, `Conferir a venda ${sale}, sem reenviar a ação`)
-    }
   }
 
   finish(result?: CaptureResult): Promise<CaptureReport> {
@@ -191,8 +196,13 @@ class Capture implements CaptureSession {
       )
     this.end(step)
   }
-  private async repeat(query: Query): Promise<void> {
+  /** Repeat a search of the scenario on the page and tell when the answer is not the same. */
+  private async repeat({ query, answer }: Reading): Promise<void> {
+    if (answer.deOutrosTestes > 0) this.gaps.add(outsideGap)
     if (hidesQuery(query)) {
+      // Reserve this reading's position so a later search cannot take its place in the evidence.
+      const hidden = this.step(query.kind, 'Consulta ocultada para proteger os dados')
+      this.end(hidden)
       this.gaps.add('Uma busca do teste foi ocultada na gravação.')
       return
     }
@@ -201,15 +211,19 @@ class Capture implements CaptureSession {
       showQuery({ stage, tag: this.tag, step: step.index }, query),
     )
     this.end(step)
+    const seen = step.exchanges.findLast(({ response }) => 'encontradas' in response)?.response
+    if (seen && (seen.encontradas !== answer.encontradas || seen.vendas !== answer.vendas))
+      this.gaps.add('Uma busca repetida na tela trouxe vendas diferentes das que o teste recebeu.')
   }
 
   private async conclude(result: CaptureResult | undefined): Promise<CaptureReport> {
+    const readings = [...this.readings.values()]
     // With a single sale, the last page already shows it.
-    if (this.sales.size > 1 && this.queries.length === 0)
+    if (this.sales.size > 1 && readings.length === 0)
       for (const sale of [...this.sales].slice(-maxReadings))
         await this.review(sale, `Conferir a venda ${sale}`)
-    for (const query of this.queries.slice(0, maxReadings)) await this.repeat(query)
-    if (this.queries.length > maxReadings)
+    for (const reading of readings.slice(0, maxReadings)) await this.repeat(reading)
+    if (readings.length > maxReadings)
       this.gaps.add(`Só as primeiras ${maxReadings} buscas do teste aparecem na tela.`)
     const step = Math.max(this.steps.length, 1)
     const together = [...new Set(this.together)].join(' e ')
@@ -233,7 +247,8 @@ class Capture implements CaptureSession {
       media: this.media,
     }
     const { version, base, caseId, role, round, purpose, folder } = this.options
-    const about = { schema: 1, caseId, role, round, purpose, version, base }
+    // Schema 1 could list sales of other tests.
+    const about = { schema: 2, caseId, role, round, purpose, version, base }
     const trace = await keepJson(folder, 'trace.json', { ...about, ...report }).catch(() => {
       report.gaps.push('O registro dos passos não foi gravado em arquivo.')
       return undefined
@@ -303,7 +318,7 @@ class Capture implements CaptureSession {
   }
   /** Read a sale. The recording must not fail a test that already gave its result. */
   private records(id: string | undefined): SaleRecords | undefined {
-    if (id === undefined) return undefined
+    if (id === undefined || !this.sales.has(id)) return undefined
     try {
       const sale = this.options.reader.sale(id)
       return sale && recordsOf(this.options.reader, sale)

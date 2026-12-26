@@ -1,24 +1,27 @@
-import { redact } from '../../../../context/safety.js'
 import type { LabReader, Sale } from '../../missions/model.js'
+import { protect } from '../protect.js'
 import type { Query, SaleRecords } from './model.js'
 
 /** Shown instead of a text that looks private. */
 export const hiddenText = '[texto ocultado]'
+/** Declares results that belong to other tests, which only their number may describe. */
+export const outsideGap =
+  'Uma busca do teste também encontrou vendas que não são dele. A prova guarda só a quantidade delas.'
 
+/** What the central mask leaves readable, but a picture must not show. */
 const privateText = [
   /[a-z][\w+.-]*:\/\//i,
   /[^\s@]+@[^\s@]+\.[^\s@]+/,
   /\b(?:senha|chave|credencial|segredo|token)\b\s*[:=]/i,
-  // Card and document numbers, with or without separators.
+  // Long numbers, with any common separator.
   /(?:\d[ .-]?){12,}\d/,
-  /\b\d{3}\.?\d{3}\.?\d{3}-\d{2}\b/,
   // A long run that mixes letters and digits is more likely a key than a word.
   /(?=[\w+/=-]*\d)(?=[\w+/=-]*[a-z])[\w+/=-]{24,}/i,
 ]
 
 /** Text of a test, or a mask when any part of it looks like a credential or personal data. */
 export function publicText(text: string): string {
-  const risky = redact(text) !== text || privateText.some((pattern) => pattern.test(text))
+  const risky = protect(text) !== text || privateText.some((pattern) => pattern.test(text))
   return risky ? hiddenText : text.slice(0, 1000)
 }
 
@@ -47,15 +50,31 @@ export function recordsOf(reader: LabReader, sale: Sale): SaleRecords {
   }
 }
 
+/** Answer of a search. Sales of other tests are counted and never identified. */
+export function listedOf(found: readonly Sale[], owned: ReadonlySet<string>) {
+  const own = found.filter((sale) => owned.has(sale.id))
+  return {
+    own,
+    fields: {
+      encontradas: found.length,
+      vendas: own.map((sale) => sale.id).join(', '),
+      deOutrosTestes: found.length - own.length,
+    },
+  }
+}
+
+/** A search of the scenario and the last answer that it received. */
+export interface Reading {
+  query: Query
+  answer: ReturnType<typeof listedOf>['fields']
+}
+
 /** The same reader, which also remembers each different search and period. */
-export function watchReader(reader: LabReader): { reader: LabReader; queries: Query[] } {
-  const queries: Query[] = []
-  const seen = new Set<string>()
-  const remember = (query: Query) => {
-    const key = JSON.stringify(query)
-    if (seen.has(key)) return
-    seen.add(key)
-    queries.push(query)
+export function watchReader(reader: LabReader, owned: ReadonlySet<string>) {
+  const readings = new Map<string, Reading>()
+  const remember = (query: Query, found: Sale[]) => {
+    readings.set(JSON.stringify(query), { query, answer: listedOf(found, owned).fields })
+    return found
   }
   const watched: LabReader = {
     sale: (id) => reader.sale(id),
@@ -64,13 +83,11 @@ export function watchReader(reader: LabReader): { reader: LabReader; queries: Qu
     history: (sale) => reader.history(sale),
     receipts: (sale) => reader.receipts(sale),
     search(text) {
-      remember({ kind: 'search', text })
-      return reader.search(text)
+      return remember({ kind: 'search', text }, reader.search(text))
     },
     salesBetween(from, to) {
-      remember({ kind: 'period', from, to })
-      return reader.salesBetween(from, to)
+      return remember({ kind: 'period', from, to }, reader.salesBetween(from, to))
     },
   }
-  return { reader: watched, queries }
+  return { reader: watched, readings }
 }

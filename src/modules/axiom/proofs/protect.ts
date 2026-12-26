@@ -1,6 +1,7 @@
 import { redact } from '../../../context/safety.js'
 
-const hidden = '[dado oculto]'
+/** Shown in the place of what was hidden. */
+export const hidden = '[dado oculto]'
 
 /** Personal data that never belongs to a synthetic sale. Telephones of the catalog are allowed. */
 const personal: readonly RegExp[] = [

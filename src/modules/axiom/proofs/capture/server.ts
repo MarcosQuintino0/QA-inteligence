@@ -9,7 +9,7 @@ import type { LabReader, Sale } from '../../missions/model.js'
 import type { Batch } from './gate.js'
 import type { CaptureExchange, ExchangeFields } from './model.js'
 import { listPage, type ListQuery, newSalePage, salePage } from './page.js'
-import { publicText, recordsOf } from './records.js'
+import { listedOf, publicText, recordsOf } from './records.js'
 
 /** Header that only the browser of this capture sends. It never appears in an address. */
 export const accessHeader = 'x-captura'
@@ -88,6 +88,8 @@ export class ProductServer {
   constructor(
     private readonly reader: LabReader,
     private readonly version: string,
+    /** Sales with a receipt of this execution. No page shows any other. */
+    private readonly owned: ReadonlySet<string>,
   ) {
     this.server = createServer((request, response) => {
       this.serve(request, response).catch(() => response.destroy())
@@ -197,14 +199,15 @@ export class ProductServer {
     })
     if (url.pathname === '/vendas/nova') return page(newSalePage(frame), {})
     if (url.pathname === '/vendas') {
-      const { query, found, asked } = this.list(url.searchParams)
-      const records = found.map((sale) => recordsOf(this.reader, sale))
-      const ids = records.map((item) => item.sale).slice(-20)
-      const response = { encontradas: found.length, vendas: ids.join(', ') }
-      return page(listPage(frame, query, records), response, asked)
+      const asked = this.list(url.searchParams)
+      if (!asked) return page(listPage(frame), {})
+      const { own, fields } = listedOf(asked.found, this.owned)
+      const records = own.map((sale) => recordsOf(this.reader, sale))
+      const list = { query: asked.query, records, outside: fields.deOutrosTestes }
+      return page(listPage(frame, list), fields, asked.request)
     }
     const id = /^\/vendas\/(V-\d{1,12})$/.exec(url.pathname)?.[1]
-    const sale = id === undefined ? undefined : this.reader.sale(id)
+    const sale = id !== undefined && this.owned.has(id) ? this.reader.sale(id) : undefined
     if (!sale) return refusal(404, 'Página inexistente.')
     const records = recordsOf(this.reader, sale)
     return page(salePage(frame, records), {
@@ -218,26 +221,23 @@ export class ProductServer {
     })
   }
   /** Run the search that the person typed, with the behaviour of the installed version. */
-  private list(params: URLSearchParams): {
-    query: ListQuery
-    found: Sale[]
-    asked: ExchangeFields
-  } {
+  private list(
+    params: URLSearchParams,
+  ): { query: ListQuery; found: Sale[]; request: ExchangeFields } | undefined {
     const search = (params.get('busca') ?? '').slice(0, 1000)
     const [from, to] = [isoDay(params.get('de') ?? ''), isoDay(params.get('ate') ?? '')]
     if (search)
       return {
-        query: { search, from: '', to: '' },
+        query: { search: publicText(search), from: '', to: '' },
         found: this.reader.search(search),
-        asked: { busca: publicText(search) },
+        request: { busca: publicText(search) },
       }
     if (from && to)
       return {
         query: { search, from, to },
         found: this.reader.salesBetween(from, to),
-        asked: { de: from, ate: to },
+        request: { de: from, ate: to },
       }
-    const query = { search: '', from: '', to: '' }
-    return { query, found: this.reader.salesBetween('0000-01-01', '9999-12-31'), asked: {} }
+    return undefined
   }
 }

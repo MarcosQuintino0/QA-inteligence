@@ -79,7 +79,7 @@ function caseFiles(
       view,
       {
         id: proof?.id ?? caseId,
-        name: proof ? `${executionName(proof)} · ${proof.agent}` : 'Outros arquivos',
+        name: proof ? `${executionName(proof, found?.status)} · ${proof.agent}` : 'Outros arquivos',
         items: files,
         open: failed && at === 0,
       },

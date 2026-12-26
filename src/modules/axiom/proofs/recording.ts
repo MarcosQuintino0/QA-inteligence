@@ -25,6 +25,8 @@ const saleIds = (operations: readonly LabOperation[], receipts: readonly LabRece
 export class StepLog {
   private readonly steps: Omit<ProofStep, 'index'>[] = []
   private readonly missing = new Set<string>()
+  /** Sales with a receipt of this execution, also the ones from before a restart. */
+  private readonly owned = new Set<string>()
 
   constructor(
     private readonly lab: LabReader,
@@ -38,13 +40,18 @@ export class StepLog {
     return [...this.missing]
   }
 
+  /** Whether a sale belongs to this execution. */
+  owns(sale: string): boolean {
+    return this.owned.has(sale)
+  }
+
   /** Run a batch once and keep the records from before and after it. */
   async perform(
     operations: readonly LabOperation[],
     work: () => Promise<LabReceipt[]>,
   ): Promise<LabReceipt[]> {
     const started = this.time()
-    const before = this.read(saleIds(operations, []))
+    const before = this.read(saleIds(operations, []).filter((sale) => this.owns(sale)))
     try {
       const receipts = await work()
       this.write(operations, { origin: 'performed', started, before, receipts })
@@ -115,6 +122,7 @@ export class StepLog {
     step: Pick<ProofStep, 'origin' | 'started' | 'before'> & { receipts: readonly LabReceipt[] },
   ): void {
     const { origin, started, before, receipts } = step
+    for (const { sale } of receipts) this.owned.add(sale)
     this.steps.push({
       label: describe(operations),
       kind: operations[0]?.kind ?? 'view',
@@ -124,7 +132,7 @@ export class StepLog {
       started,
       ended: this.time(),
       before,
-      after: this.read(saleIds(operations, receipts)),
+      after: this.read(saleIds(operations, receipts).filter((sale) => this.owns(sale))),
       exchanges: [],
     })
   }

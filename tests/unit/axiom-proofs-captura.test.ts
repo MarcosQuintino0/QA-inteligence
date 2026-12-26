@@ -48,7 +48,7 @@ async function openServer(context: TestContext) {
     runs.push(operations.length)
     return Promise.all(operations.map((operation) => laboratory.execute('A', operation)))
   })
-  const server = new ProductServer(laboratory.reader('A'), '4.18.2')
+  const server = new ProductServer(laboratory.reader('A'), '4.18.2', new Set([sale]))
   await server.start()
   context.after(() => server.close())
   server.open(batch)

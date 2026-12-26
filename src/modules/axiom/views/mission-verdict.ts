@@ -30,19 +30,24 @@ import { sourcesBlock } from './proof-impact.js'
 
 /** How each outcome reads to the person, with its icon. */
 export const outcomes: Record<Outcome, { tone: Tone; icon: LucideName; title: string }> = {
-  passed: { tone: 'pass', icon: 'circle-check', title: 'Critérios atendidos' },
+  passed: { tone: 'pass', icon: 'circle-check', title: 'Critérios atendidos nos casos testados' },
   failed: { tone: 'fail', icon: 'bug', title: 'Defeito do produto' },
   unknown: { tone: 'warn', icon: 'circle-help', title: 'Inconclusivo' },
 }
 
-function counted({ counts }: AttemptView) {
+function counted({ counts, reviewCases = [] }: AttemptView) {
   const { passed, failed, unknown, total } = counts
   const parts = [
     plural(passed, 'cenário passou', 'cenários passaram'),
     plural(failed, 'falhou', 'falharam'),
     plural(unknown, 'ficou sem conclusão', 'ficaram sem conclusão'),
   ]
-  return `${parts.join(', ')}, de ${total}.`
+  const planned = `${parts.join(', ')}, de ${total}.`
+  if (!reviewCases.length) return planned
+  const passedReview = reviewCases.filter((item) => item.status === 'passed').length
+  const failedReview = reviewCases.filter((item) => item.status === 'failed').length
+  const open = reviewCases.length - passedReview - failedReview
+  return `Plano original · ${planned} Casos adicionais do revisor · ${reviewCases.length} (${passedReview} com sucesso, ${failedReview} com falha, ${open} sem conclusão).`
 }
 
 const failures = (item: CaseView) =>

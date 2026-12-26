@@ -81,7 +81,14 @@ document.querySelector('input[type=search]:not([name])')?.addEventListener('inpu
  }
  document.querySelector('#missing').hidden=!!found
 })
-let dirty=false
+/** Forms with changes that were not sent. Sending one never forgets the changes of another. */
+const unsaved=new Set(document.querySelectorAll('form[data-unsaved]'))
+let sending
+function touch(field){
+ const owner=field.form??field
+ unsaved.add(owner)
+ if(sending===owner)sending=undefined
+}
 document.addEventListener('change',event=>{
  if(event.target.matches('select[data-go]')){event.target.form.requestSubmit();return}
  if(!event.target.matches('input[name=effort]'))return
@@ -92,11 +99,17 @@ document.addEventListener('change',event=>{
  link.href=url.href
  }
 })
-document.addEventListener('input',event=>{if(event.target.matches('textarea,.input'))dirty=true})
-document.addEventListener('submit',()=>{dirty=false})
-addEventListener('beforeunload',event=>{if(dirty)event.preventDefault()})
+document.addEventListener('input',event=>{if(event.target.matches('textarea,.input'))touch(event.target)})
+document.addEventListener('submit',event=>{if(!event.defaultPrevented)sending=event.target})
+addEventListener('beforeunload',event=>{
+ if(![...unsaved].some(owner=>owner!==sending))return
+ // The person may stay, and then the form that was being sent is still unsaved.
+ sending=undefined
+ event.preventDefault()
+})
+addEventListener('pagehide',()=>{unsaved.delete(sending);sending=undefined})
 document.addEventListener('click',async event=>{
- const button=event.target.closest('[data-copy]')
+ const button=event.target.closest('[data-copy]:not([data-saved])')
  if(!button)return
  const source=document.getElementById(button.dataset.copy)
  try{await navigator.clipboard.writeText(source.value??source.textContent);button.textContent='Copiado'}catch{button.textContent='Não foi possível copiar'}

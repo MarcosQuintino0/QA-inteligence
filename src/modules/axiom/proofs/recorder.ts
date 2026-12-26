@@ -12,7 +12,7 @@ import type { CaptureOptions, CaptureReport, CaptureResult } from './capture/mod
 import type { ProofRun, ProofSettings } from './model.js'
 import { protect } from './protect.js'
 import { joinPage, preparationOf, StepLog } from './recording.js'
-import { observeReader, type Query } from './sales.js'
+import { observeReader, outsideGaps, type Query } from './sales.js'
 import type { ProofVault } from './vault.js'
 import { digestOf } from './vault-files.js'
 
@@ -71,6 +71,7 @@ const comparisonOf = (evidence: Evidence) => ({
   /** The digest covers the original text, as the result of the mission does. */
   evidenceDigest: digestOf(JSON.stringify(evidence)),
 })
+const changedVersion = 'A versão instalada mudou durante a execução. O resultado não vale.'
 const withoutComparison = {
   state: 'interrupted' as const,
   subject: '',
@@ -102,10 +103,11 @@ export class Recording {
     const { laboratory, clock } = options
     const { base } = start.attempt
     const lab = laboratory.reader(base)
-    const observed = observeReader(opened.page?.session.reader ?? lab, clock)
+    const log = new StepLog(lab, (key) => laboratory.find(base, key), clock)
+    const observed = observeReader(opened.page?.session.reader ?? lab, clock, (id) => log.owns(id))
     this.reader = observed.reader
     this.queries = observed.queries
-    this.log = new StepLog(lab, (key) => laboratory.find(base, key), clock)
+    this.log = log
     this.started = new Date(clock()).toISOString()
   }
 
@@ -145,8 +147,7 @@ export class Recording {
 
   /** Keep the execution that reached a comparison. Returns whether it could be kept. */
   async complete(evidence: Evidence, status: Outcome): Promise<boolean> {
-    if (!this.sameLaboratory())
-      return this.interrupt('A versão instalada mudou durante a execução. O resultado não vale.')
+    if (!this.sameLaboratory()) return this.interrupt(changedVersion)
     const { expected, observed } = evidence
     const result = { expected: protect(expected), observed: protect(observed), status }
     const recovered = this.log.count('recovered')
@@ -182,7 +183,12 @@ export class Recording {
     const { page } = this.opened
     try {
       const report = await page?.session.finish(result).catch(() => undefined)
-      this.save(ending, page && report && { report, folder: page.folder })
+      // Closing the page takes seconds, so the version is checked again before the proof is kept.
+      const valid = !ending.evidence || this.sameLaboratory()
+      const end: Ending = valid
+        ? ending
+        : { status: 'unknown', gaps: [...ending.gaps, changedVersion] }
+      this.save(end, page && report && { report, folder: page.folder })
       return true
     } catch {
       return false
@@ -194,7 +200,8 @@ export class Recording {
   private save(ending: Ending, page: Parameters<typeof joinPage>[1] | undefined): void {
     const { vault } = this.options
     const settings = vault.settings()
-    const steps = this.log.all(this.queries())
+    const queries = this.queries()
+    const steps = this.log.all(queries)
     const joined = page ? joinPage(steps, page, settings) : { steps, media: [], gaps: [] }
     const lost =
       this.opened.page && !page ? ['A gravação da tela falhou e não pôde ser guardada.'] : []
@@ -208,15 +215,18 @@ export class Recording {
         preparation: preparationOf(joined.steps),
         steps: joined.steps,
         gaps: [
-          ...this.opened.gaps,
-          ...ending.gaps,
-          ...this.log.gaps(),
-          ...lost,
-          ...joined.gaps,
-          ...unkept,
+          ...new Set([
+            ...this.opened.gaps,
+            ...ending.gaps,
+            ...this.log.gaps(),
+            ...outsideGaps(queries),
+            ...lost,
+            ...joined.gaps,
+            ...unkept,
+          ]),
         ],
       },
-      media: discarded ? [] : joined.media,
+      media: discarded ? joined.media.filter((media) => media.info.kind === 'trace') : joined.media,
     })
   }
 

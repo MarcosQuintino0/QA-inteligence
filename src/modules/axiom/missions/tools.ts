@@ -3,7 +3,7 @@ import type { CaseTools, LabOperation, LabReceipt, LabRequest } from './model.js
 import { Interruption } from './store.js'
 import { type Attempt, findAttempt, patchAttempt } from './store-attempts.js'
 import { readReceipt } from './store-decode.js'
-import { log, type Ports } from './worker-context.js'
+import { log, type Ports, sameEnvironment } from './worker-context.js'
 
 /** The effect happened, but its answer never arrived. */
 export class LostAnswer extends Interruption {}
@@ -12,6 +12,14 @@ export class Unsettled extends Interruption {
   constructor(readonly caseId: string) {
     super('Unsettled simultaneous step')
   }
+}
+
+/** Another version was installed on the base, so nothing else may be written to it. */
+export class EnvironmentChanged extends Interruption {}
+
+/** Refuse to touch a base that no longer is the one pinned by the attempt. */
+function requireEnvironment(ports: Ports, { attempt }: Execution): void {
+  if (!sameEnvironment(ports, attempt)) throw new EnvironmentChanged()
 }
 
 /** One execution of a case, which gives the operations their keys. */
@@ -108,6 +116,7 @@ async function act(
   requests: LabRequest[],
 ): Promise<LabReceipt[]> {
   const { attempt, caseId, role, round, recording } = execution
+  requireEnvironment(ports, execution)
   const operations = requests.map((request, index): LabOperation => {
     const key = `${attempt.id}:${caseId}:${role}:${round}:${step}:${index}`
     return { ...request, key }
@@ -121,6 +130,8 @@ async function act(
   if (receipts.length > 0) throw new Unsettled(caseId)
   const fresh = known.every((entry) => !entry.recorded)
   const apply = async () => {
+    // The page may take a while to call this. Nothing waits between this check and the writes.
+    requireEnvironment(ports, execution)
     const lose = intend(ports, execution, operations, fresh && execution.loseAt === step)
     return send(ports, execution, operations, lose)
   }

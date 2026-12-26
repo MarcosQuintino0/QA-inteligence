@@ -12,7 +12,7 @@ import {
   saveCase,
   saveQuestion,
 } from './store-records.js'
-import { caseTools } from './tools.js'
+import { caseTools, EnvironmentChanged } from './tools.js'
 import { type Job, log, now, type Ports } from './worker-context.js'
 import { advance, type Commit } from './worker-steps.js'
 
@@ -69,6 +69,12 @@ function record(ports: Ports, job: Job, attempt: Attempt, run: Run & { spec: Cas
   return ports.proofs?.begin({ attempt, spec, role, round, agent, repeatsFailure, signal })
 }
 
+/** Why an execution stopped before its comparison. */
+const interruptionOf = (error: Interruption) =>
+  error instanceof EnvironmentChanged
+    ? 'A versão instalada mudou durante a execução. O teste parou sem conclusão.'
+    : 'A execução foi interrompida antes da conferência.'
+
 /** Run one case on new data. A laboratory error is a note, never a success. */
 export async function execute(
   ports: Ports,
@@ -96,7 +102,7 @@ export async function execute(
     return { evidence, ...(kept === false && { unproved: true }) }
   } catch (error) {
     if (error instanceof Interruption) {
-      await recording?.interrupt('A execução foi interrompida antes da conferência.')
+      await recording?.interrupt(interruptionOf(error))
       throw error
     }
     await recording?.interrupt('O laboratório não respondeu. Nada foi concluído.')
