@@ -89,7 +89,9 @@ function metadata(draft: Draft, written: Map<string, string>, created: string): 
     textoEditadoPorPessoa: view.edited,
     cobertura: view.coverage,
     naoProvado: view.limits,
-    opiniaoDosAgentes: view.readings.map(({ title, text }) => ({ autor: title, texto: text })),
+    ...(view.readings.length > 0 && {
+      opiniaoDosAgentes: view.readings.map(({ title, text }) => ({ autor: title, texto: text })),
+    }),
     impactoDasFontes: view.sources,
     casos: executionsOf(draft, written),
     anexosNaoIncluidos: view.attachments.length - selected.length,

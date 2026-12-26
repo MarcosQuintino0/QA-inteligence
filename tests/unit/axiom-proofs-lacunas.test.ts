@@ -87,7 +87,7 @@ test('the conclusions reach the text and the report once, apart from the limits'
   assert.equal(times(body, opinion), 1)
 })
 
-test('a removed conclusion returns to the report, and an edited one is respected', async (t) => {
+test('a removed or edited conclusion never returns to the report', async (t) => {
   const { missions, id } = await investigation(t)
   const { digest } = delivery(missions, id)
   const text = 'Texto da pessoa.\n\nExecutor 1, leitura dos resultados: resumida por mim.'
@@ -95,7 +95,8 @@ test('a removed conclusion returns to the report, and an edited one is respected
   assert.equal(saved.text, text)
   const body = await wordOf(missions, id, saved.digest)
   assert.equal(times(body, gap), 0)
-  assert.equal(times(body, opinion), 1)
+  assert.equal(times(body, opinion), 0)
+  assert.equal(times(body, 'resumida por mim'), 1)
 })
 
 test('a conclusion with private data can be saved and shows none of it', async (t) => {

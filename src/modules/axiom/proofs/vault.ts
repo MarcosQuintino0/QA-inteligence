@@ -151,6 +151,17 @@ export class ProofVault {
     return [...new Set(rows.map((row) => row.caseId))]
   }
 
+  /**
+   * Cases with a complete proof whose result does not exist. While an attempt runs, the result
+   * may still be on its way. After it ended, the result was lost.
+   */
+  orphans(attempt: string): string[] {
+    const rows = this.store.of(attempt).filter(({ proof }) => {
+      return proof?.state === 'complete' && this.recorded(proof) === undefined
+    })
+    return [...new Set(rows.map((row) => row.caseId))]
+  }
+
   /** Read a media file of an attempt, or tell why it cannot be shown. */
   open(attempt: string, id: string): OpenedMedia {
     if (!isId(id)) return refused('missing')

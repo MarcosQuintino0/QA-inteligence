@@ -9,8 +9,6 @@ import {
   materialOf,
   openReviews,
   sameTest,
-  supporting,
-  vaultOf,
 } from './material.js'
 import type { DeliveryDesk, RetestComparison } from './model.js'
 
@@ -29,7 +27,6 @@ const words: Readonly<Record<Outcome, string>> = {
   unknown: 'Sem conclusão',
 }
 const listed = new Intl.ListFormat('pt-BR')
-const outcomes: ReadonlySet<string> = new Set(['passed', 'failed'])
 
 /** What a retest depends on. It is read again each time, because it may change later. */
 export interface Origin {
@@ -39,26 +36,16 @@ export interface Origin {
   problem: string
 }
 
-/** Cases whose evidence was changed or removed after the case had a conclusion. */
-function alteredCases(desk: DeliveryDesk, origin: Material): string[] {
-  const damaged = new Set(vaultOf(desk).damaged(origin.attempt.id))
-  const removed = (item: GatheredCase) =>
-    outcomes.has(item.view.status) && !item.unsupported && supporting(item).length === 0
-  return origin.cases
-    .filter((item) => item.tampered || damaged.has(item.view.spec.id) || removed(item))
-    .map((item) => item.view.spec.id)
-}
-
 /** The origin of a retest. An investigation has none and stands alone. */
 export function originOf(desk: DeliveryDesk, { attempt }: Material): Origin | undefined {
   if (attempt.kind !== 'retest') return undefined
   const material = materialOf(desk, attempt.origin)
   if (!material)
     return { material, problem: 'Não encontrei a investigação original deste reteste.' }
-  const altered = alteredCases(desk, material)
+  const altered = material.cases.filter((item) => item.tampered).map(({ view }) => view.spec.id)
   const problem =
     altered.length > 0
-      ? `A evidência de ${listed.format(altered)} na investigação original, na versão ${material.attempt.version}, foi alterada depois do registro.`
+      ? `A evidência de ${listed.format(altered)} na investigação original, na versão ${material.attempt.version}, foi alterada depois do registro ou está incompleta.`
       : ''
   return { material, problem }
 }
@@ -75,8 +62,9 @@ function difference(
   after: GatheredCase | undefined,
   retest: Material,
 ): string {
+  if (before.tampered || after?.tampered)
+    return 'A evidência de um dos lados foi alterada ou está incompleta.'
   if (!after) return 'Este caso não foi repetido do mesmo jeito no reteste.'
-  if (before.tampered || after.tampered) return 'A evidência de um dos lados foi alterada.'
   if (!sameTest(before, after)) return 'A regra, os passos ou as conferências mudaram.'
   if (before.status === 'unknown' || after.status === 'unknown')
     return 'Um dos lados terminou sem conclusão.'
@@ -97,7 +85,8 @@ const reasons: Readonly<Record<Exclude<Compared['verdict'], 'not-comparable'>, s
   kept: 'Mesmo teste, com dados novos: passou nas duas versões.',
 }
 
-const lost = 'A investigação original tem evidência alterada, então nada se compara com ela.'
+const lost =
+  'A investigação original tem evidência alterada ou incompleta, então nada se compara com ela.'
 
 /** The proof to open: the same test in the retest, or the original one. An equal ID is not enough. */
 function proofOf(
@@ -170,9 +159,10 @@ export function comparisonOf(desk: DeliveryDesk, id: string): RetestComparison |
     ...compareCase(item, pair),
     named: item.view.spec.id + (item.extra ? ` da versão ${from}` : ''),
   }))
-  const others = origin.cases
-    .filter((item) => !item.extra && item.status !== 'failed' && counterpart(item, retest))
-    .map((item) => compareCase(item, pair))
+  // A case that lost its evidence is always listed, because nobody knows whether it had failed.
+  const isOther = (item: GatheredCase) =>
+    item.tampered || (!item.extra && item.status !== 'failed' && counterpart(item, retest))
+  const others = origin.cases.filter(isOther).map((item) => compareCase(item, pair))
   const summary = problem
     ? `Sem conclusão: ${problem} Este reteste não prova nenhuma correção.`
     : summarize(failed, `${from} para ${to}`, additionalFailures(retest, origin)) +

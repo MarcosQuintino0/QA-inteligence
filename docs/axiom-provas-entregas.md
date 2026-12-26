@@ -8,6 +8,8 @@ Ela aparece quando as provas estão ligadas (`AXIOM_PROOFS=1`).
 
 A AXIOM prepara um texto com o resultado, os casos, a cobertura e o que não foi provado. Você pode mudar esse texto e salvar. A edição continua lá depois de reiniciar o painel. "Restaurar" volta ao texto preparado.
 
+O texto preparado também cita a conclusão dos agentes, que é opinião e não prova. Depois que você salva uma edição, só o seu texto fala dessa opinião. O que você retirou não volta no PDF, no Word nem no pacote ZIP, inclusive no `metadados.json`. Se um agente não concordou com um resultado, o arquivo mantém esse fato, sem as palavras dele. Os casos, a evidência, a cobertura e os limites continuam nos arquivos. As respostas originais ficam na página da investigação.
+
 Se a evidência mudar depois da sua edição, a exportação para e pede uma nova leitura.
 
 Um endereço no texto precisa usar `https`. A AXIOM recusa endereço local, com senha ou com chave de acesso.
@@ -51,7 +53,7 @@ Um caso do revisor fica sem conclusão quando os valores foram diferentes, mas a
 - Uma falha encontrada só pelo revisor aparece como achado adicional. Ela não responde ao sintoma original.
 - Uma falha confirmada vale para o cenário testado. Sozinha, ela não comprova o sintoma relatado no chamado.
 - O reteste só compara o mesmo teste, com a mesma regra, os mesmos passos e dados novos, em outra versão. Uma falha da origem que não foi repetida continua em aberto.
-- Uma evidência alterada depois do registro bloqueia a exportação.
+- Uma evidência alterada depois do registro bloqueia a exportação. A falta de uma execução também: sem a repetição, a falha deixa de ser confirmada. Isso vale para a investigação e para o reteste dela. Perder só vídeo ou imagem não muda a conclusão.
 - O reteste depende da investigação original. Se uma prova dela for alterada, o reteste não mostra mais nenhuma correção, não pode ser exportado e não gera proposta, mesmo que as outras falhas estejam íntegras. Salvar o texto de novo não libera.
 
 Um texto de reteste salvo antes dessa regra pede uma nova leitura. Confira e salve de novo para exportar.

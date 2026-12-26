@@ -25,7 +25,7 @@ export interface GatheredCase {
   /** Written by the reviewer, outside of the plan. */
   extra: boolean
   executions: Execution[]
-  /** The stored evidence does not match its record, so it supports nothing. */
+  /** The stored evidence was changed, or part of it was lost, so it supports nothing. */
   tampered: boolean
   /** The rules do not back what the case expected, so its difference is not a failure. */
   unsupported: boolean
@@ -51,7 +51,51 @@ function matches(attempt: AttemptView, result: CaseResult, proof: Proof): boolea
   )
 }
 
-function gather(attempt: AttemptView, view: CaseView, extra: boolean, proofs: Proof[]) {
+/** The engine numbers the executions of each role from 1, without a gap. */
+const hasGap = (results: CaseResult[]) =>
+  (['executor', 'reviewer'] as const).some((role) => {
+    const rounds = results.filter((result) => result.role === role).map(({ round }) => round)
+    return rounds.toSorted((left, right) => left - right).some((round, at) => round !== at + 1)
+  })
+
+/**
+ * Whether an attempt that ended has fewer executions than its conclusion needs. The engine only
+ * ends after every case has a conclusion, and a planned failure needs a repetition. A case of
+ * the reviewer is concluded again from its results, so a lost repetition leaves it open.
+ */
+function isIncomplete(view: CaseView, extra: boolean): boolean {
+  const { status, results } = view
+  if (status === 'unknown') return hasGap(results)
+  if (status !== 'passed' && status !== 'failed') return true
+  const agreed = results.filter((result) => result.status === status)
+  const needed = status === 'failed' ? 2 : 1
+  const own = extra ? agreed : agreed.filter((result) => result.role === 'executor')
+  return own.length < needed || hasGap(results)
+}
+
+/** Cases of an attempt whose records were changed or lost, whatever happened to the media. */
+function brokenCases(vault: Vault, attempt: AttemptView): Set<string> {
+  const broken = new Set(vault.damaged(attempt.id))
+  if (attempt.status !== 'ended') return broken
+  const orphans = new Set(vault.orphans(attempt.id))
+  const check = (view: CaseView, extra: boolean) => {
+    // The engine may leave a proof without a result when the laboratory fails after a restart.
+    // That planned case is recorded without a conclusion, so there is nothing to take away.
+    const lost = orphans.has(view.spec.id) && (extra || view.status !== 'unknown')
+    if (lost || isIncomplete(view, extra)) broken.add(view.spec.id)
+  }
+  for (const view of attempt.cases) check(view, false)
+  for (const view of attempt.reviewCases ?? []) check(view, true)
+  return broken
+}
+
+interface Records {
+  proofs: Proof[]
+  broken: Set<string>
+}
+
+function gather(attempt: AttemptView, view: CaseView, extra: boolean, records: Records) {
+  const { proofs, broken } = records
   const executions = view.results.map((result) => ({
     result,
     proof: proofs.find((proof) => matches(attempt, result, proof)),
@@ -59,6 +103,7 @@ function gather(attempt: AttemptView, view: CaseView, extra: boolean, proofs: Pr
   // The mission checks the digest of every result and writes this sentence when one differs.
   const changed = `A evidência de ${view.spec.id} não confere`
   const tampered =
+    broken.has(view.spec.id) ||
     attempt.limits.some((limit) => limit.startsWith(changed)) ||
     executions.some(
       ({ result, proof }) =>
@@ -80,12 +125,12 @@ export function vaultOf(desk: DeliveryDesk): Vault {
 export function materialOf(desk: DeliveryDesk, id: string): Material | undefined {
   const attempt = desk.attempt(id)
   if (!attempt || !desk.proofs) return undefined
-  const proofs = desk.proofs.of(id)
+  const records = { proofs: desk.proofs.of(id), broken: brokenCases(desk.proofs, attempt) }
   return {
     attempt,
     cases: [
-      ...attempt.cases.map((view) => gather(attempt, view, false, proofs)),
-      ...(attempt.reviewCases ?? []).map((view) => gather(attempt, view, true, proofs)),
+      ...attempt.cases.map((view) => gather(attempt, view, false, records)),
+      ...(attempt.reviewCases ?? []).map((view) => gather(attempt, view, true, records)),
     ],
   }
 }

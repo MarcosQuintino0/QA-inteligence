@@ -5,7 +5,8 @@ import type { ProofVault } from '../vault.js'
 /** What the delivery reads from the missions. `Missions` satisfies it. */
 export interface DeliveryDesk extends Pick<MissionReads, 'attempt' | 'catalog'> {
   readonly proofs?:
-    Pick<ProofVault, 'of' | 'open' | 'keep' | 'recall' | 'keys' | 'area' | 'damaged'> | undefined
+    | Pick<ProofVault, 'of' | 'open' | 'keep' | 'recall' | 'keys' | 'area' | 'damaged' | 'orphans'>
+    | undefined
 }
 
 export type DeliveryFormat = 'summary' | 'pdf' | 'word' | 'zip'

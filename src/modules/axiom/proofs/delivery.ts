@@ -6,6 +6,7 @@ import { Refusal } from '../missions/model.js'
 import { comparisonOf } from './delivery/compare.js'
 import { ContentReader } from './delivery/content.js'
 import { type Draft, draftOf, dropDraft, keepDraft, sameDigest } from './delivery/draft.js'
+import { withoutOpinions } from './delivery/limits.js'
 import { materialOf, needMaterial, vaultOf } from './delivery/material.js'
 import type {
   DeliveryDesk,
@@ -77,8 +78,12 @@ export const retestComparison = (
   retest: string,
 ): RetestComparison | undefined => comparisonOf(desk, retest)
 
-async function write(desk: DeliveryDesk, draft: Draft, format: DeliveryFormat) {
-  const { view, selected } = draft
+async function write(desk: DeliveryDesk, reviewed: Draft, format: DeliveryFormat) {
+  const { selected, material } = reviewed
+  const view = reviewed.view.edited
+    ? withoutOpinions(reviewed.view, material.attempt)
+    : reviewed.view
+  const draft = { ...reviewed, view }
   const name = `chamado-${view.ticketNumber}-${view.attempt}`
   if (format === 'summary')
     return {

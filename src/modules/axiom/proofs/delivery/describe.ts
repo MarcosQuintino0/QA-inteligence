@@ -27,7 +27,7 @@ const listed = new Intl.ListFormat('pt-BR')
 const verbs = { passed: 'Passou', failed: 'Falhou' } as const
 
 function resultOf(item: GatheredCase): string {
-  if (item.tampered) return 'Sem conclusão: a evidência foi alterada'
+  if (item.tampered) return 'Sem conclusão: a evidência foi alterada ou está incompleta'
   if (item.status === 'unknown') {
     const unbacked = item.unsupported ? 'as regras não sustentam o resultado esperado' : ''
     const reason = protect(item.view.note).replace(/\.$/, '') || unbacked
@@ -143,7 +143,7 @@ function plannedHeadline({ attempt, cases }: Material, additional: string[]): st
 function headlineOf(desk: DeliveryDesk, material: Material, additional: string[]): string {
   if (material.attempt.status !== 'ended') return 'A investigação não chegou ao parecer.'
   if (material.cases.some((item) => item.tampered))
-    return 'Sem conclusão: parte da evidência foi alterada depois do registro.'
+    return 'Sem conclusão: parte da evidência foi alterada depois do registro ou está incompleta.'
   const comparison = comparisonOf(desk, material.attempt.id)
   if (comparison) return comparison.summary
   const main = plannedHeadline(material, additional)

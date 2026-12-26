@@ -75,7 +75,9 @@ function blockersOf({ attempt, cases }: Material, origin: Origin | undefined): s
     blockers.push('A investigação parou antes do parecer. Não há resultado para entregar.')
   const changed = cases.filter((item) => item.tampered).map((item) => item.view.spec.id)
   if (changed.length > 0)
-    blockers.push(`A evidência de ${changed.join(', ')} foi alterada depois do registro.`)
+    blockers.push(
+      `A evidência de ${changed.join(', ')} foi alterada depois do registro ou está incompleta.`,
+    )
   if (origin?.problem) blockers.push(origin.problem)
   return blockers
 }
