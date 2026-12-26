@@ -4,7 +4,8 @@ import { setTimeout as pause } from 'node:timers/promises'
 import { type Browser, chromium, type LaunchOptions, type Locator, type Page } from 'playwright'
 
 import type { Laboratory } from '../missions/model.js'
-import type { FailureKind, ScreenField, ScreenRevision, Step, TestRun, TestSpec } from './model.js'
+import { readFields, readText } from './fields.js'
+import type { FailureKind, SaleData, ScreenRevision, Step, TestRun, TestSpec } from './model.js'
 import { readTruth, Site, siteOrigin } from './site.js'
 import { comparison, digestOf, stepText } from './specs.js'
 
@@ -91,15 +92,23 @@ async function present(page: Page, field: string, patience: number): Promise<Loc
   return found.first()
 }
 
+/** Text of a field. One that must not be read says nothing about the product. */
+async function textOf(found: Locator, field: string): Promise<string> {
+  const text = await readText(found)
+  if (text === undefined)
+    throw new StepFailure('environment', `O laboratório não pode ler o campo "${field}".`)
+  return text
+}
+
 /** The compared field may still change, so the value is read until the time is over. */
 async function compare(page: Page, step: Extract<Step, { action: 'expect' }>, patience: number) {
   const { field, expected } = step
   const found = await present(page, field, patience)
   const limit = Date.now() + patience
-  let text = (await found.innerText()).trim()
+  let text = await textOf(found, field)
   while (text !== expected && Date.now() <= limit) {
     await pause(50)
-    text = (await found.innerText()).trim()
+    text = await textOf(found, field)
   }
   if (text !== expected) throw new StepFailure('different-value', text)
 }
@@ -122,23 +131,12 @@ function failureOf(error: unknown): StepFailure {
   return new StepFailure('environment', `O navegador parou: ${(reason ?? '').slice(0, 200)}`)
 }
 
-/** Fields of the page as they are now. */
-async function readFields(page: Page): Promise<ScreenField[]> {
-  const found = await page.locator('[data-testid]').all()
-  return Promise.all(
-    found.map(async (field) => ({
-      id: (await field.getAttribute('data-testid')) ?? '',
-      label: (await field.getAttribute('data-label')) ?? '',
-      text: (await field.innerText()).trim(),
-    })),
-  )
-}
-
 interface Prepared {
   request: RunRequest
   ports: RunnerPorts
   site: Site
   sale: string
+  data: SaleData | undefined
 }
 
 /** Restore the base and create the sale of this round. */
@@ -154,7 +152,13 @@ async function prepare(ports: RunnerPorts, request: RunRequest): Promise<Prepare
     date: '2026-12-20',
   })
   await site.act({ kind: 'edit-note', sale, note: sample.note })
-  return { request, ports, site, sale }
+  const kept = laboratory.reader(base).sale(sale)
+  const data = kept && {
+    cents: kept.cents,
+    installments: kept.installments.length,
+    note: kept.note,
+  }
+  return { request, ports, site, sale, data }
 }
 
 /** Run the steps in order until one fails. The others stay as skipped. */
@@ -227,6 +231,7 @@ export async function runTest(
   ports.signal.throwIfAborted()
   const prepared = await prepare(ports, request)
   const run = emptyRun(request, prepared.sale)
+  if (prepared.data) run.data = prepared.data
   const started = performance.now()
   try {
     const context = await browser.newContext({ viewport: { width: 1000, height: 640 } })

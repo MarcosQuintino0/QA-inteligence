@@ -20,6 +20,7 @@ import type {
   CaseSpec,
   CaseStatus,
   CaseView,
+  Evidence,
   ImpactItem,
   Plan,
 } from '../missions/model.js'
@@ -56,6 +57,10 @@ export function originLines({ author, reason, origin }: CaseSpec): LineProps['li
   return [{ text: source }, ...(reason ? [{ text: reason }] : [])]
 }
 
+/** A match or a difference has a colour only when it may support the result of the scenario. */
+const conclusive = ({ status }: CaseView, evidence: Evidence) =>
+  status !== 'unknown' && evidence.inconclusive === undefined && !evidence.unsupported
+
 function caseLines(item: CaseView): LineProps['lines'] {
   const evidence = decisive(item)?.evidence
   if (!evidence) return [...originLines(item.spec), ...(item.note ? [{ text: item.note }] : [])]
@@ -63,7 +68,7 @@ function caseLines(item: CaseView): LineProps['lines'] {
     { text: `Esperado · ${evidence.expected}` },
     {
       text: `Obtido · ${evidence.observed}`,
-      ...(evidence.inconclusive ? {} : ({ tone: evidence.matches ? 'ok' : 'off' } as const)),
+      ...(conclusive(item, evidence) && ({ tone: evidence.matches ? 'ok' : 'off' } as const)),
     },
   ]
   return [...originLines(item.spec), ...compared, ...(item.note ? [{ text: item.note }] : [])]
@@ -219,5 +224,9 @@ export function comparePlans(attempt: AttemptView, first: Plan, last: Plan) {
 export function comparison(item: CaseView) {
   const evidence = decisive(item)?.evidence
   if (!evidence) return ''
-  return sideBySide(evidence.expected, evidence.observed, !evidence.matches)
+  return sideBySide(
+    evidence.expected,
+    evidence.observed,
+    !evidence.matches && conclusive(item, evidence),
+  )
 }

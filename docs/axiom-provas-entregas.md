@@ -1,0 +1,55 @@
+# Entregar o resultado de uma investigação
+
+Esta área transforma as provas de uma investigação do Mercado Demo em um texto e em arquivos que você pode guardar ou anexar. Tudo acontece no seu computador. A AXIOM não envia nada a ninguém.
+
+Ela aparece quando as provas estão ligadas (`AXIOM_PROOFS=1`).
+
+## Revisar o texto
+
+A AXIOM prepara um texto com o resultado, os casos, a cobertura e o que não foi provado. Você pode mudar esse texto e salvar. A edição continua lá depois de reiniciar o painel. "Restaurar" volta ao texto preparado.
+
+Se a evidência mudar depois da sua edição, a exportação para e pede uma nova leitura.
+
+Um endereço no texto precisa usar `https`. A AXIOM recusa endereço local, com senha ou com chave de acesso.
+
+## Escolher os anexos
+
+Só aparecem arquivos da investigação aberta. Você marca imagens, vídeos, passos, registros da captura e chamadas da API local. O que ficar desmarcado não entra em nenhum arquivo.
+
+No começo já vêm marcadas as imagens da primeira execução que falhou. Nas repetições vem só a imagem do resultado, para o relatório não ficar longo. Você pode mudar tudo.
+
+Uma mídia que venceu ou foi apagada continua na lista, com o motivo, e não pode ser marcada.
+
+## Formatos
+
+| Formato    | O que contém                                                          |
+| ---------- | --------------------------------------------------------------------- |
+| Resumo     | O texto revisado, para copiar                                         |
+| PDF        | Texto, cobertura, limites e cada caso com passos e imagens escolhidas |
+| Word       | O mesmo conteúdo do PDF em um arquivo `.docx`                         |
+| Pacote ZIP | PDF, texto, metadados em JSON, anexos escolhidos e `SHA256SUMS.txt`   |
+
+Para conferir o pacote depois de extrair, use `sha256sum -c SHA256SUMS.txt`.
+
+## O que o relatório nunca afirma
+
+- Um teste aprovado mostra os casos executados. Ele não prova que o sintoma do chamado foi corrigido.
+- Uma falha encontrada só pelo revisor aparece como achado adicional. Ela não responde ao sintoma original.
+- Uma falha que se repetiu, mas pede algo que as regras não sustentam, continua visível com esse aviso. Ela não pode virar proposta.
+- O reteste só compara o mesmo teste, com a mesma regra, os mesmos passos e dados novos, em outra versão. Uma falha da origem que não foi repetida continua em aberto.
+- Uma evidência alterada depois do registro bloqueia a exportação.
+
+## Propostas
+
+Um teste confirmado por duas ou mais execuções iguais pode virar proposta. Caso com fontes divergentes não pode.
+
+- **Teste permanente**: guarda os passos e as conferências como dados, sem script. "Executar" cria um laboratório temporário, roda o teste nas versões indicadas e apaga o laboratório. O teste precisa falhar onde o defeito foi visto e passar na versão corrigida. Só depois disso você pode aceitar.
+- **Biblioteca**: sugere um exemplo para a regra aprovada. O texto da regra não muda.
+
+Aceitar uma proposta registra a sua decisão neste computador. A AXIOM não altera a suíte nem a Biblioteca. Para usar a proposta, exporte o JSON.
+
+## Limites
+
+- Os anexos de uma exportação podem somar até 200 MB. O PDF e o Word mostram até 60 imagens ou 40 MB. O restante segue no pacote.
+- A proteção de dados procura credenciais, dados pessoais e pastas locais nos textos. Ela não lê o que está desenhado em uma imagem ou vídeo. Por isso a captura só abre a página do Mercado Demo, com dados sintéticos.
+- O PDF e o pacote precisam do Chromium do Playwright instalado.

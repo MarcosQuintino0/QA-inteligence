@@ -434,7 +434,11 @@ test('a light investigation may receive a real reviewer afterwards', async (t) =
   missions.read(id)
   assert.ok(view(missions, id).readAt)
   calls.length = 0
-  missions.raise(id, 'simulated')
+  assert.throws(() => missions.raise(id, 'simulated'))
+  assert.throws(() => missions.raise(id, 'codex'))
+  assert.equal(calls.length, 0)
+  assert.ok(view(missions, id).readAt)
+  missions.raise(id, 'claude')
   await missions.idle()
 
   assert.deepEqual(

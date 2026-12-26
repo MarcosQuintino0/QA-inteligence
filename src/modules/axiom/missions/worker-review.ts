@@ -1,3 +1,4 @@
+import { lowerCases, unsupportedCases, unverifiedCases } from './agent-support.js'
 import type { Outcome, ReviewState } from './model.js'
 import { draftPublications } from './publications.js'
 import { type Attempt, loadAttempt, patchAttempt } from './store-attempts.js'
@@ -43,9 +44,10 @@ export async function reviewCase(
   attempt: Attempt,
   row: CaseRow,
 ): Promise<Commit> {
-  const execution = await execute(ports, job, attempt, { row, role: 'reviewer', round: 1 })
+  const reviewer = { role: 'reviewer' as const, agent: 'Revisor', round: 1 }
+  const execution = await execute(ports, job, attempt, { row, ...reviewer })
   return () => {
-    const about = { caseId: row.caseId, role: 'reviewer' as const, agent: 'Revisor', round: 1 }
+    const about = { caseId: row.caseId, ...reviewer }
     const status = recordResult(ports, attempt, execution, about)
     const agrees = status === row.status
     saveCase(ports.store, attempt.id, {
@@ -86,9 +88,18 @@ function allowsApproval({ team, review }: Attempt): boolean {
   return review !== 'diverged'
 }
 
+/** The cases of real agents have to support the conclusion before it is recorded. */
+function requireSupport(ports: Ports, attempt: Attempt): void {
+  if (attempt.team.mode !== 'agents') return
+  lowerCases(ports, attempt, unsupportedCases(ports, attempt))
+  if (outcomeOf(casesOf(ports.store, attempt.id)) === 'passed')
+    lowerCases(ports, attempt, unverifiedCases(ports, attempt))
+}
+
 /** Close the conclusion and prepare the text that the evidence supports. */
 export function verdictStep(ports: Ports, attempt: Attempt): Commit {
   return () => {
+    requireSupport(ports, attempt)
     const found = outcomeOf(casesOf(ports.store, attempt.id))
     const approved = allowsApproval(loadAttempt(ports.store, attempt.id))
     const outcome = found === 'passed' && !approved ? 'unknown' : found

@@ -1,3 +1,4 @@
+import { proofScript } from './design/proof-script.js'
 import { detailScript } from './design/v2-detail-script.js'
 
 /**
@@ -126,6 +127,7 @@ async function follow(){
  const draft=next.querySelector('textarea')
  if(draft)draft.value=draft.textContent
  main.replaceWith(next)
+ document.getElementById('v2-ready')?.remove()
  hint()
  for(const id of opened){const item=document.getElementById(id);if(item)item.open=true}
  if(op)for(const form of next.querySelectorAll('form'))if(form.elements.op&&sent(form)===op)form.querySelector('button').focus({preventScroll:true})
@@ -137,4 +139,5 @@ setTimeout(follow,650)
 `
 
 /** Progressive enhancement: preferences, menu, calendar, filters and following what is running. */
-export const script = preferences + drawer + calendar + forms + detailScript + following
+export const script =
+  preferences + drawer + calendar + forms + detailScript + proofScript + following

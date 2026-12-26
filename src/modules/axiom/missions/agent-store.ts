@@ -133,6 +133,21 @@ export function closeTurn(store: Store, key: TurnKey, end: TurnEnd): void {
   )
 }
 
+/**
+ * Lowest limit that explains the calls of an attempt. Each budget was reserved over what was
+ * already committed, so the limit accepted at that time was never below their sum.
+ */
+export const provenUsd = (store: Store, attempt: string): number =>
+  Number(
+    store.get(
+      `SELECT MAX(budgetUsd+earlier) AS proven FROM (SELECT budgetUsd,
+       COALESCE(SUM(MIN(COALESCE(costUsd,budgetUsd),budgetUsd)) OVER
+       (ORDER BY seq ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0) AS earlier
+       FROM turns WHERE attempt=?)`,
+      attempt,
+    )?.proven ?? 0,
+  )
+
 /** Dollars already committed. A call without a known cost counts as its whole budget. */
 export const committedUsd = (store: Store, attempt: string): number =>
   Number(

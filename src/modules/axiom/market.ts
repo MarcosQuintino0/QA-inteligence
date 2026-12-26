@@ -7,10 +7,19 @@ import { openDestination } from './missions/destination.js'
 import { Missions } from './missions/engine.js'
 import { openLaboratory } from './missions/laboratory.js'
 import { marketId } from './products.js'
+import { beginCapture } from './proofs/capture.js'
 import { type Options, Workspace } from './workspace.js'
 
 /** Options of the simulation. Real agents come only from the configuration of the operator. */
-export type MarketOptions = Omit<Options, 'demo' | 'desk'> & { agents?: MissionAgents }
+export type MarketOptions = Omit<Options, 'demo' | 'desk'> & {
+  agents?: MissionAgents
+  /** Evidence of the executions. Without `capture` it keeps records and opens no browser. */
+  proofs?: { capture: boolean; impactProfile?: string }
+}
+
+function proofOptions({ capture, impactProfile }: NonNullable<MarketOptions['proofs']>) {
+  return { product: marketId, capture: capture ? beginCapture : undefined, impactProfile }
+}
 
 /** Open every database of the simulation, or none of them. */
 function openParts(
@@ -35,6 +44,7 @@ function openParts(
       delay: options.delay,
       ...(options.advisor && { advisor: options.advisor }),
       ...(options.agents && { agents: options.agents }),
+      ...(options.proofs && { proofs: proofOptions(options.proofs) }),
     })
     return { desk, failures }
   } catch (error) {

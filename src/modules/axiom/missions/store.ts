@@ -46,6 +46,8 @@ CREATE TABLE IF NOT EXISTS turns(seq INTEGER PRIMARY KEY AUTOINCREMENT, attempt 
  remark TEXT, failure TEXT, digest TEXT, model TEXT, session TEXT, durationMs INTEGER,
  costUsd REAL, budgetUsd REAL, started TEXT, ended TEXT,
  UNIQUE(attempt, task, kind, number, round));
+CREATE TABLE IF NOT EXISTS ceilings(attempt TEXT, effort TEXT, usd REAL, accepted TEXT,
+ PRIMARY KEY(attempt, effort));
 CREATE TABLE IF NOT EXISTS readings(attempt TEXT PRIMARY KEY, time TEXT);`
 
 /** The durable state of the missions, one SQLite file in the folder of the panel. */

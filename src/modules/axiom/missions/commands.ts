@@ -1,3 +1,4 @@
+import { acceptCeiling } from './agent-ceiling.js'
 import { type Installation, Refusal, type Team, type TicketSpec } from './model.js'
 import { findPublication } from './publications.js'
 import { reusableRetest } from './retest.js'
@@ -81,6 +82,7 @@ function create(
     created: now(ports),
     review: reviewer ? 'pending' : 'none',
   })
+  acceptCeiling(ports, id, team)
   return id
 }
 

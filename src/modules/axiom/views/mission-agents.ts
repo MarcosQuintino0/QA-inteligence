@@ -4,6 +4,8 @@ import { agentCard, type AgentText, block } from '../design/v2-detail.js'
 import { plural } from '../format.js'
 import type { AgentAnswer, AgentTurn } from '../missions/agent-model.js'
 import type { AttemptView, Role } from '../missions/model.js'
+import { usesRealClient } from '../missions/team.js'
+import { modeName } from './mission-mode.js'
 import {
   agentDetail,
   agentName,
@@ -116,12 +118,20 @@ function simulatedAgent(attempt: AttemptView, role: Role) {
   })
 }
 
+/** Suggestions of a real client may cost money, although they never change the script. */
+function simulationNote(attempt: AttemptView) {
+  const cost = usesRealClient(attempt.team)
+    ? ' Cada consulta envia o texto fictício ao provedor e pode consumir cota, com custo desconhecido.'
+    : ''
+  return `${modeName(attempt)}. As sugestões não mudam o resultado.${cost}`
+}
+
 /** The agents of the team, in the order they work. */
 export function agentsBlock(attempt: AttemptView) {
   const real = isReal(attempt)
   const note = real
     ? 'Textos originais dos agentes, sem edição. O laboratório executa os testes e registra o que foi obtido.'
-    : 'Simulação sem IA. As sugestões não mudam o resultado.'
+    : simulationNote(attempt)
   const cards = attempt.team.roles.map((role) =>
     real ? realAgent(attempt, role) : simulatedAgent(attempt, role),
   )

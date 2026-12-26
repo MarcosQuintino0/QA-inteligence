@@ -17,7 +17,9 @@ import { type Job, log, now, type Ports } from './worker-context.js'
 import { advance, type Commit } from './worker-steps.js'
 
 /** What one execution produced: evidence, or the reason why nothing may be concluded. */
-export type Execution = { evidence: Evidence } | { note: string }
+export type Execution =
+  /** `unproved` means that the recording could not be kept. The result is still valid. */
+  { evidence: Evidence; unproved?: boolean } | { note: string }
 
 const words: Readonly<Record<Outcome, string>> = {
   passed: 'passou',
@@ -51,8 +53,20 @@ interface Run {
   row: Pick<CaseRow, 'caseId' | 'salt'>
   role: 'executor' | 'reviewer'
   round: number
+  /** Such as `Executor 1`. */
+  agent: string
   /** Case that is not in the plan, such as one of the reviewer. */
   spec?: CaseSpec
+}
+
+/** Start the recording of one execution, when the capability is on. */
+function record(ports: Ports, job: Job, attempt: Attempt, run: Run & { spec: CaseSpec }) {
+  const { row, role, round, agent, spec } = run
+  const repeatsFailure = resultsOf(ports.store, attempt.id).some(
+    (result) => result.caseId === row.caseId && result.status === 'failed',
+  )
+  const { signal } = job
+  return ports.proofs?.begin({ attempt, spec, role, round, agent, repeatsFailure, signal })
 }
 
 /** Run one case on new data. A laboratory error is a note, never a success. */
@@ -60,10 +74,13 @@ export async function execute(
   ports: Ports,
   job: Job,
   attempt: Attempt,
-  { row, role, round, spec }: Run,
+  run: Run,
 ): Promise<Execution> {
+  const { row, role, round, spec } = run
   const scenario = scenarioOf(ports, attempt, row.caseId, spec)
   if (!scenario) return { note: 'Não há cenário executável para este caso.' }
+  job.onCase(row.caseId)
+  const recording = await record(ports, job, attempt, { ...run, spec: scenario.spec })
   const tools = caseTools(ports, {
     attempt,
     session: attempt.session,
@@ -71,12 +88,18 @@ export async function execute(
     role,
     round: row.salt === 0 ? String(round) : `${round}.${row.salt}`,
     loseAt: scenario.loseAnswerAt,
+    recording,
   })
-  job.onCase(row.caseId)
   try {
-    return { evidence: await scenario.run(tools) }
+    const evidence = await scenario.run(tools)
+    const kept = await recording?.complete(evidence, statusOfEvidence(evidence))
+    return { evidence, ...(kept === false && { unproved: true }) }
   } catch (error) {
-    if (error instanceof Interruption) throw error
+    if (error instanceof Interruption) {
+      await recording?.interrupt('A execução foi interrompida antes da conferência.')
+      throw error
+    }
+    await recording?.interrupt('O laboratório não respondeu. Nada foi concluído.')
     return { note: 'O laboratório não respondeu. Nada foi concluído.' }
   } finally {
     job.onCase('')
@@ -99,6 +122,8 @@ export function recordResult(
   addResult(ports.store, attempt.id, { ...about, status, evidence, time: now(ports) })
   const text = `${about.caseId} executado por ${about.agent}: ${words[status]}.`
   log(ports, attempt, `Laboratório ${attempt.base}`, text)
+  if (execution.unproved)
+    log(ports, attempt, 'Motor', `${about.caseId}: a gravação desta execução não foi guardada.`)
   return status
 }
 
@@ -144,10 +169,10 @@ async function runExecutor(
     (result) => result.caseId === row.caseId && result.role === 'executor',
   )
   const round = earlier.length + 1
-  const execution = await execute(ports, job, attempt, { row, role: 'executor', round })
   const executors = attempt.team.roles.filter((role) => role.kind === 'executor').length
   const author = specsOf(ports, attempt).get(row.caseId)?.author
   const agent = author ?? `Executor ${(row.position % Math.max(executors, 1)) + 1}`
+  const execution = await execute(ports, job, attempt, { row, role: 'executor', round, agent })
   return () => {
     const about = { caseId: row.caseId, role: 'executor' as const, agent, round }
     const status = recordResult(ports, attempt, execution, about)

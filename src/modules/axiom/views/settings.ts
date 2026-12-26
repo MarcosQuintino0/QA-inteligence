@@ -11,6 +11,7 @@ import {
   v2Form,
   v2Link,
 } from '../design/components.js'
+import { proofSettings } from './proof-settings.js'
 import type { Props } from './props.js'
 
 const palettes = [
@@ -104,4 +105,4 @@ const list = (icon: LucideName, title: string, items: readonly Destination[]) =>
 
 /** Configurações. */
 export const settings = (props: Props) =>
-  `<div class="v2-reader v2-settings">${appearance()}${scenarios(props)}${list('settings', 'Produto e conexões', product)}${list('archive', 'Registros completos', records)}</div>`
+  `<div class="v2-reader v2-settings">${appearance()}${proofSettings(props)}${scenarios(props)}${list('settings', 'Produto e conexões', product)}${list('archive', 'Registros completos', records)}</div>`

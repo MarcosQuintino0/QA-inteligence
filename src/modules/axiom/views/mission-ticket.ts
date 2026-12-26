@@ -26,12 +26,12 @@ import type {
   TicketView,
 } from '../missions/model.js'
 import { teamOf } from '../missions/team.js'
+import { dollars, modeName } from './mission-mode.js'
 import {
   agentDetail,
   baseName,
   effortNames,
   isOpen,
-  isReal,
   kindNames,
   missionHref,
   type MissionProps,
@@ -58,8 +58,6 @@ function teamText(effort: Effort) {
   return `${joined.format(parts)} · até ${limitMinutes} min`
 }
 
-const dollars = (value: number) => `US$ ${value.toFixed(2).replace('.', ',')}`
-
 function effortChoice(selected: Effort, limits?: Readonly<Record<Effort, number>>) {
   return choices({
     name: 'effort',
@@ -68,7 +66,8 @@ function effortChoice(selected: Effort, limits?: Readonly<Record<Effort, number>
     options: offered.map((effort) => ({
       value: effort,
       title: effortNames[effort],
-      text: teamText(effort) + (limits ? ` · limite de ${dollars(limits[effort])}` : ''),
+      text:
+        teamText(effort) + (limits ? ` · limite de ${dollars(limits[effort])} com o Claude` : ''),
     })),
   })
 }
@@ -142,7 +141,7 @@ function requestBlock({ desk }: MissionProps, { spec }: TicketView) {
 const attemptEntry = (attempt: AttemptSummary) =>
   sheetEntry({
     title: `Tentativa ${attempt.number}${attempt.kind === 'retest' ? ' · Reteste' : ''}`,
-    detail: `${attempt.version} · ${isReal(attempt) ? 'Claude' : 'Simulação sem IA'} · ${when(attempt.created)}`,
+    detail: `${attempt.version} · ${modeName(attempt)} · ${when(attempt.created)}`,
     href: missionHref(attempt.id),
     asideHtml: situation(attempt),
   })
@@ -194,7 +193,7 @@ const clientNotice = (desk: MissionReads) =>
   desk.allowAssistant
     ? notice(
         'warn',
-        'O texto fictício do chamado e as orientações vão para o provedor. A chamada pode consumir cota, o custo é desconhecido e o agente só sugere.',
+        'O texto fictício do chamado e as orientações vão para o provedor. A chamada pode consumir cota, o custo é desconhecido, não há teto e o agente só sugere.',
         { lead: 'Claude e Codex.' },
       )
     : notice('idle', 'Inicie o painel com AXIOM_AGENTS=1 para usar Claude ou Codex.', {
@@ -250,7 +249,7 @@ export function missionTeam(props: MissionProps) {
   const content = desk.realAgents
     ? realTeam(props, ticket, selected) +
       disclosure(
-        { id: 'simulation', label: 'Usar a simulação sem IA', kind: 'more' },
+        { id: 'simulation', label: 'Usar a simulação', kind: 'more' },
         `<div class="v2-stream">${simulation}</div>`,
       )
     : simulation

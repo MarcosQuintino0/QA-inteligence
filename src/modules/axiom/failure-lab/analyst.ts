@@ -89,13 +89,26 @@ export const schemas = {
   }),
 }
 
-const runFacts = ({ status, kind, expected, observed, steps, fields, truth, screen }: TestRun) => ({
+const runFacts = ({
+  status,
+  kind,
+  expected,
+  observed,
+  steps,
+  fields,
+  truth,
+  screen,
+  data,
+}: TestRun) => ({
   resultado: status === 'passed' ? 'passou' : 'falhou',
   tipo: kind,
   tela: screen,
   esperado: expected,
   obtido: observed,
   passos: steps.map((step) => ({ id: step.id, passo: step.text, situacao: step.status })),
+  vendaDeTeste: data
+    ? { valorEmCentavos: data.cents, parcelas: data.installments, observacao: data.note }
+    : 'não registrada',
   camposDaTela: fields,
   registrosDoProduto: truth ?? 'não consultados, porque o teste parou antes da comparação',
 })

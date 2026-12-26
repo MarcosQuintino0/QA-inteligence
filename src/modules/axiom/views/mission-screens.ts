@@ -1,6 +1,7 @@
 /** Screens of the investigation centre of Mercado Demo, by the `view` of the address. */
 import type { FailureLab } from '../failure-lab/lab.js'
 import type { MissionReads } from '../missions/model.js'
+import { missionDelivery } from './delivery.js'
 import { missionGuide, missionQuestion, missionRaise } from './mission-asks.js'
 import { scenarioPage } from './mission-evidence.js'
 import { failureOpen, missionFailure } from './mission-failure.js'
@@ -20,6 +21,7 @@ import {
 } from './mission-shared.js'
 import { missionTeam, missionTicket } from './mission-ticket.js'
 import { resultPage } from './mission-verdict.js'
+import { missionProof, proofLink } from './proof.js'
 
 export type { MissionView } from './mission-shared.js'
 
@@ -28,7 +30,8 @@ function mission(props: MissionProps) {
   const { params } = props
   const attempt = props.desk.attempt(props.id)
   if (!attempt) return unavailable('Investigação indisponível', 'missions', 'Investigações')
-  if (params.get('tab') === 'evidence') return scenarioPage(attempt, params.get('case'))
+  if (params.get('tab') === 'evidence')
+    return scenarioPage(attempt, params.get('case'), (item) => proofLink(props, attempt, item))
   const first = attempt.plans[0]
   const last = attempt.plans.at(-1)
   if (params.get('compare') === '1' && first && last && first !== last)
@@ -44,6 +47,8 @@ export const missionScreens: ReadonlyMap<string, MissionView> = new Map([
   ['missions', missionQueue],
   ['mission', mission],
   ['failure', missionFailure],
+  ['mission-proof', missionProof],
+  ['mission-delivery', missionDelivery],
   ['mission-guide', missionGuide],
   ['mission-question', missionQuestion],
   ['mission-raise', missionRaise],

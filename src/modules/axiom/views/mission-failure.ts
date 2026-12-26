@@ -30,16 +30,17 @@ import {
   resolution,
 } from '../design/v2-detail.js'
 import { causeLabels } from '../failure-lab/conclude.js'
+import { defectDraft, observedText } from '../failure-lab/draft.js'
 import type {
   AgentAnswer,
   Cause,
+  CheckResult,
   Correction,
   InvestigationPhase,
   InvestigationStatus,
   InvestigationView,
   TestRun,
 } from '../failure-lab/model.js'
-import { specLines } from '../failure-lab/specs.js'
 import { plural } from '../format.js'
 import { spent } from './mission-agents.js'
 import { failureWaits } from './mission-needs.js'
@@ -125,7 +126,7 @@ function failureBlock(view: InvestigationView) {
     : ''
   return block(
     { id: 'failure', icon: 'circle-x', title: 'Falha original' },
-    sideBySide(run.expected, run.observed, true),
+    sideBySide(run.expected, observedText(run), true),
     earlier,
     ...steps,
     shot(run, `Tela no momento da falha de ${spec.title}`),
@@ -187,6 +188,23 @@ function agentsOf(view: InvestigationView) {
   )
 }
 
+/** Whether the check read what it compares. Without a record there is nothing to confirm. */
+const evaluated = ({ check, run }: CheckResult) =>
+  run.kind !== 'environment' && (check !== 'records' || run.truth !== undefined)
+
+function checkMark(item: CheckResult) {
+  if (!evaluated(item)) return mark('idle', 'minus', 'Não avaliada')
+  return item.matches
+    ? mark('pass', 'circle-check', 'Certo')
+    : mark('fail', 'circle-x', 'Diferente')
+}
+
+/** A check that ran is a fact. Whether it answers the case is for the person to judge. */
+function proposalMark(done: CheckResult | undefined, waiting: boolean) {
+  if (!done) return mark('idle', 'minus', waiting ? 'Na fila' : 'Só sugestão')
+  return evaluated(done) ? mark('idle', 'play', 'Executada') : checkMark(done)
+}
+
 /** Checks that ran in the browser and the cases that stayed as a suggestion. */
 function checksBlock(view: InvestigationView) {
   const suggested = view.hypothesis?.cases ?? []
@@ -196,23 +214,25 @@ function checksBlock(view: InvestigationView) {
       title: item.title,
       lines: [
         { text: `Esperado · ${item.expected}` },
-        { text: `Obtido · ${item.observed}`, tone: item.matches ? 'ok' : 'off' },
+        {
+          text: `Obtido · ${observedText({ kind: item.run.kind, observed: item.observed })}`,
+          ...(evaluated(item) && { tone: item.matches ? ('ok' as const) : ('off' as const) }),
+        },
       ],
-      markHtml: item.matches
-        ? mark('pass', 'circle-check', 'Certo')
-        : mark('fail', 'circle-x', 'Diferente'),
+      markHtml: checkMark(item),
     }),
   )
-  const ran = new Set(view.checks.map((item) => item.check))
   const proposals = suggested.map((item) => {
-    const done = item.check !== 'none' && ran.has(item.check)
+    const done = view.checks.find((ran) => ran.check === item.check)
     const waiting = item.check !== 'none' && failureOpen(view)
     return line({
       title: item.title,
-      lines: [{ text: item.reason }, { text: `Esperado · ${item.expected}` }],
-      markHtml: done
-        ? mark('pass', 'circle-check', 'Verificado')
-        : mark('idle', 'minus', waiting ? 'Na fila' : 'Só sugestão'),
+      lines: [
+        { text: item.reason },
+        { text: `Esperado · ${item.expected}` },
+        ...(done ? [{ text: `Verificação usada · ${done.title}` }] : []),
+      ],
+      markHtml: proposalMark(done, waiting),
     })
   })
   return block(
@@ -220,10 +240,12 @@ function checksBlock(view: InvestigationView) {
       id: 'checks',
       icon: 'list-checks',
       title: 'Verificações',
-      asideHtml: `<small>${plural(view.checks.length, 'executada', 'executadas')}</small>`,
+      asideHtml: `<small>${plural(view.checks.filter(evaluated).length, 'executada', 'executadas')}</small>`,
     },
     ...executed,
-    proposals.length ? '<h3>Cenários propostos pelo Claude</h3>' : '',
+    proposals.length
+      ? '<h3>Cenários propostos pelo Claude</h3><p class="v2-quiet">“Executada” diz que o laboratório rodou a verificação escolhida, não que ela respondeu ao cenário inteiro.</p>'
+      : '',
     ...proposals,
   )
 }
@@ -265,21 +287,10 @@ function correctionBlock({ correction, failure }: InvestigationView) {
   )}</div>`
 }
 
-/** Report of a product defect, made only of recorded values. */
-function reportDraft({ failure, conclusion, checks }: InvestigationView) {
-  if (conclusion?.cause !== 'product') return ''
-  const { spec, run } = failure
-  const seen = checks.find((item) => item.check === 'repeat')?.run ?? run
-  const text = [
-    spec.title,
-    '',
-    ...specLines(spec).map((step, index) => `${index + 1}. ${step}`),
-    '',
-    `Esperado: ${seen.expected}`,
-    `Obtido: ${seen.observed}`,
-    `Regra ${spec.rule.id}: ${spec.rule.text}`,
-    `Versão ${seen.version}, pipeline ${failure.pipeline}`,
-  ].join('\n')
+/** Report of a product defect, ready to be copied. */
+function reportDraft(view: InvestigationView) {
+  const text = defectDraft(view)
+  if (!text) return ''
   return resolution(
     'clipboard-list',
     'Rascunho para o chamado',
@@ -299,6 +310,16 @@ function disagreement({ conclusion, diagnosis }: InvestigationView) {
   if (!conclusion || conclusion.agrees || !diagnosis) return ''
   const text = `O Claude apontou “${causeLabels[diagnosis.cause]}”. A conclusão acima segue os registros.`
   return notice('warn', text, { lead: 'O agente chegou a outra causa.' })
+}
+
+/** What the agent said it could not prove, next to the conclusion and in its own words. */
+function gapsBlock({ diagnosis, correction }: InvestigationView) {
+  if (!diagnosis?.gaps.length) return ''
+  const when = correction?.runs.length ? ' antes do teste da cópia' : ''
+  const note = `<p class="v2-quiet">Texto original do agente, escrito${when || ' no diagnóstico'}. O motor não confere se cada lacuna foi respondida.</p>`
+  const gaps = diagnosis.gaps.map((text) => `<p class="v2-literal">${esc(text)}</p>`)
+  const label = plural(gaps.length, 'lacuna apontada', 'lacunas apontadas') + ' pelo Claude'
+  return disclosure({ id: 'gaps', label, kind: 'raw' }, note + gaps.join(''))
 }
 
 /** Takes the investigation out of what waits for the person. */
@@ -325,7 +346,7 @@ function result(props: MissionProps, view: InvestigationView) {
   }
   const [, icon] = causeMarks[conclusion.cause]
   const seen = view.checks.find((item) => item.check === 'repeat')?.run ?? failure.run
-  return `<section class="v2-block v2-verdict" id="result">${blockTitle(icon, causeLabels[conclusion.cause], readMark(view))}<p class="v2-finding">${esc(conclusion.text)}</p>${sideBySide(seen.expected, seen.observed, seen.status === 'failed')}${disagreement(view)}${correctionBlock(view)}${reportDraft(view)}${reasoning(
+  return `<section class="v2-block v2-verdict" id="result">${blockTitle(icon, causeLabels[conclusion.cause], readMark(view))}<p class="v2-finding">${esc(conclusion.text)}</p>${sideBySide(seen.expected, observedText(seen), seen.status === 'failed')}${disagreement(view)}${gapsBlock(view)}${correctionBlock(view)}${reportDraft(view)}${reasoning(
     'Como a conclusão foi obtida',
     conclusion.basis.map((text) => ({ text })),
   )}<div class="v2-actions">${ruleLink(view)}</div><div class="v2-end">${list}</div></section>`

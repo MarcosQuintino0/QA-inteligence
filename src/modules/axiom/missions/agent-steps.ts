@@ -1,4 +1,5 @@
 /* Phases of a real investigation in which the executors and the coordinator are asked. */
+import { attachImpact } from '../proofs/impact.js'
 import { caseId, specOf } from './agent-cases.js'
 import type { AgentAnswers } from './agent-model.js'
 import { scopeOf, sourcesOf } from './agent-prompts.js'
@@ -38,8 +39,10 @@ const analyse = (ports: Ports, job: Job, attempt: Attempt) => {
 /** Phase `impact`. The score of the engine stays apart from the analysis of the agent. */
 export async function analyseStep(ports: Ports, job: Job, attempt: Attempt): Promise<Commit> {
   const impact = ports.catalog.impact(attempt.ticketNumber, attempt.version)
+  const sources = await attachImpact(ports, attempt)
   const answer = await analyse(ports, job, attempt)
   return () => {
+    if (sources) log(ports, attempt, 'Fontes locais', sources)
     patchAttempt(ports.store, attempt.id, { impact: JSON.stringify(impact) })
     const text = `Análise recebida. Impactos apontados: ${answer.impact.length}.`
     log(ports, attempt, agentName(leadOf(attempt)), text)

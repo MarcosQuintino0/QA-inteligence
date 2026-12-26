@@ -6,9 +6,9 @@ import type { TestContext } from 'node:test'
 
 import { Center } from '../../src/modules/axiom/center.js'
 import { laboratory } from '../../src/modules/axiom/lab.js'
-import { marketSpace } from '../../src/modules/axiom/market.js'
+import { type MarketOptions, marketSpace } from '../../src/modules/axiom/market.js'
 import { serve } from '../../src/modules/axiom/server.js'
-import { type Options, Workspace } from '../../src/modules/axiom/workspace.js'
+import { Workspace } from '../../src/modules/axiom/workspace.js'
 
 /** A folder removed only after every hook registered later has finished. */
 export function marketFolder(context: TestContext) {
@@ -18,7 +18,7 @@ export function marketFolder(context: TestContext) {
 }
 
 /** The panel with the clinic and the simulation, as the demonstration starts them. */
-export async function openMarket(folder: string, extra: Partial<Options> = {}) {
+export async function openMarket(folder: string, extra: Partial<MarketOptions> = {}) {
   const clinic = await laboratory()
   const options = { folder, allowAssistant: false, delay: 1, ...extra }
   const market = marketSpace(options)

@@ -9,6 +9,7 @@ import {
   v2Form,
   v2Link,
 } from '../design/components.js'
+import { observedText } from '../failure-lab/draft.js'
 import type { FailureView } from '../failure-lab/model.js'
 import type { Pipeline } from '../health.js'
 import type { TestResult } from '../junit.js'
@@ -68,7 +69,7 @@ function row(props: Props, failure: FailureView) {
   const { run, spec, pipeline, job } = failure
   const at = { project: failure.project, id: pipeline }
   const address = runHref(at, { test: spec.title, job: String(job) })
-  return `<div class="v2-entry v2-failure"><span class="tone-fail v2-failure-mark">${lucide('circle-x', 19)}</span><span class="v2-entry-text"><strong><a href="${esc(address)}">${esc(spec.title)}</a></strong><small>Esperado: ${esc(run.expected || 'não informado')} · Obtido: ${esc(run.observed || 'não informado')}</small></span>${investigation(props, failure, true)}</div>`
+  return `<div class="v2-entry v2-failure"><span class="tone-fail v2-failure-mark">${lucide('circle-x', 19)}</span><span class="v2-entry-text"><strong><a href="${esc(address)}">${esc(spec.title)}</a></strong><small>Esperado: ${esc(run.expected || 'não informado')} · Obtido: ${esc(observedText(run))}</small></span>${investigation(props, failure, true)}</div>`
 }
 
 /** Runs the synthetic suite in a real browser. Only the laboratory has this button. */

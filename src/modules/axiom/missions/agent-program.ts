@@ -13,6 +13,13 @@ import {
   textOf,
   wordOf,
 } from './agent-reader.js'
+import {
+  type CheckReading,
+  type CheckValue,
+  folded,
+  referenceOf,
+  supportOf,
+} from './agent-reference.js'
 import type { CaseSpec, CaseTools, Evidence, LabReader, Sale, Scenario } from './model.js'
 import { money } from './money.js'
 
@@ -152,13 +159,6 @@ export function readProgram(value: unknown, path: string): CaseProgram {
 const total = (items: { cents: number }[]) => items.reduce((sum, item) => sum + item.cents, 0)
 const yes = (value: boolean) => (value ? 'sim' : 'não')
 const states = { paid: 'paga', cancelled: 'cancelada' }
-const folded = (value: string) => value.toLocaleLowerCase('pt-BR')
-
-interface Reading {
-  label: string
-  expected: string
-  observed: string
-}
 
 const labels: Readonly<Record<CountCheck, string>> = {
   'refund-count': 'solicitações de estorno',
@@ -197,25 +197,24 @@ function flagReading(lab: LabReader, sale: Sale, check: FlagCheck): [string, boo
 
 const isFlag = (check: ProgramCheck): check is FlagCheck => typeof check.expected === 'boolean'
 
-/** Compare one expectation with the records. The observed value never comes from the agent. */
-function observe(lab: LabReader, sale: Sale, check: ProgramCheck): Reading {
-  if (isFlag(check)) {
-    const [label, observed] = flagReading(lab, sale, check)
-    return { label, expected: yes(check.expected), observed: yes(observed) }
-  }
-  if (check.check === 'sale-state')
-    return { label: 'situação', expected: states[check.expected], observed: states[sale.state] }
-  if (check.check === 'note')
-    return { label: 'observação', expected: `"${check.expected}"`, observed: `"${sale.note}"` }
-  if (check.check === 'installments') {
-    const text = (values: number[]) => values.map(money).join(', ')
-    const observed = sale.installments.map((item) => item.cents)
-    return { label: 'parcelas em ordem', expected: text(check.expected), observed: text(observed) }
-  }
-  const inCents = check.check === 'refund-total' || check.check === 'balance'
-  const text = (value: number) => (inCents ? money(value) : String(value))
-  const observed = countOf(lab, sale, check.check)
-  return { label: labels[check.check], expected: text(check.expected), observed: text(observed) }
+/** Name of a check and its value in the records. The observed value never comes from the agent. */
+function observe(lab: LabReader, sale: Sale, check: ProgramCheck): [string, CheckValue] {
+  if (isFlag(check)) return flagReading(lab, sale, check)
+  if (check.check === 'sale-state') return ['situação', sale.state]
+  if (check.check === 'note') return ['observação', sale.note]
+  if (check.check === 'installments')
+    return ['parcelas em ordem', sale.installments.map((item) => item.cents)]
+  return [labels[check.check], countOf(lab, sale, check.check)]
+}
+
+/** Write a value of a check for the person. */
+function show(check: ProgramCheck['check'], value: CheckValue): string {
+  if (typeof value === 'boolean') return yes(value)
+  if (Array.isArray(value)) return value.map(money).join(', ')
+  if (typeof value === 'number')
+    return check === 'refund-total' || check === 'balance' ? money(value) : String(value)
+  if (check === 'sale-state') return value === 'paid' ? states.paid : states.cancelled
+  return `"${value}"`
 }
 
 function saleOf(tools: CaseTools, ids: ReadonlyMap<string, string>, alias: string): Sale {
@@ -272,10 +271,17 @@ function timelineOf(lab: LabReader, sale: Sale): Evidence['timeline'] {
 async function runProgram(tools: CaseTools, program: CaseProgram): Promise<Evidence> {
   const ids = await perform(tools, program.steps)
   const sales = [...ids.keys()].map((alias) => saleOf(tools, ids, alias))
-  const readings = program.checks.map((check) => {
+  const readings = program.checks.map((check): CheckReading => {
     const sale = saleOf(tools, ids, check.sale)
-    const reading = observe(tools.lab, sale, check)
-    return { ...reading, label: `${sale.id}, ${reading.label}` }
+    const [label, observed] = observe(tools.lab, sale, check)
+    const allowed = referenceOf(program.steps, check, sale.id)
+    return {
+      label: `${sale.id}, ${label}`,
+      expected: show(check.check, check.expected),
+      observed: show(check.check, observed),
+      expectedAllowed: allowed(check.expected),
+      observedAllowed: allowed(observed),
+    }
   })
   const lines = (side: 'expected' | 'observed') =>
     readings.map((reading) => `${reading.label}: ${reading[side]}`).join('; ')
@@ -287,6 +293,7 @@ async function runProgram(tools: CaseTools, program: CaseProgram): Promise<Evide
     timeline: sales
       .flatMap((sale) => timelineOf(tools.lab, sale))
       .sort((left, right) => left.time.localeCompare(right.time)),
+    ...supportOf(readings),
   }
 }
 

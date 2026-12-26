@@ -2,6 +2,7 @@
  * Fixed instructions of the real agents and the synthetic sources that they receive. No text says
  * how to write: the person wants to read the agents as they are before asking for changes.
  */
+import { sourceSignals } from '../proofs/impact.js'
 import type { Scope } from './agent-answers.js'
 import type { AgentTask } from './agent-model.js'
 import type { Role } from './model.js'
@@ -142,5 +143,6 @@ export function sourcesOf(ports: Ports, attempt: Attempt, role: Role) {
     orientacoes: guidanceOf(ports.store, attempt.id)
       .filter((entry) => entry.received !== '')
       .map((entry) => entry.text),
+    ...sourceSignals(ports, attempt),
   }
 }

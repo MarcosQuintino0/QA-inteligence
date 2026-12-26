@@ -229,6 +229,7 @@ export interface BenchOptions {
   advisor?: Advisor
   allowAssistant?: boolean
   clock?: () => number
+  proofs?: MissionOptions['proofs']
 }
 
 /** A temporary folder with fakes. `open` can be called again to restart the panel. */
@@ -247,6 +248,7 @@ export async function bench(t: TestContext, options: BenchOptions = {}) {
     delay: 0,
     ...(options.advisor ? { advisor: options.advisor } : {}),
     ...(options.clock ? { clock: options.clock } : {}),
+    ...(options.proofs ? { proofs: options.proofs } : {}),
   }
   const open = (allowAssistant = settings.allowAssistant) => {
     const missions = new Missions({ ...settings, allowAssistant })

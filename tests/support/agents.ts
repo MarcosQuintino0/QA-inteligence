@@ -7,7 +7,7 @@ import type { AgentCall, AgentReply } from '../../src/modules/axiom/claude-agent
 import type { AgentCase, AgentTask } from '../../src/modules/axiom/missions/agent-model.js'
 import { catalog } from '../../src/modules/axiom/missions/catalog.js'
 import { openDestination } from '../../src/modules/axiom/missions/destination.js'
-import { Missions } from '../../src/modules/axiom/missions/engine.js'
+import { Missions, type ProofOptions } from '../../src/modules/axiom/missions/engine.js'
 import { openLaboratory } from '../../src/modules/axiom/missions/laboratory.js'
 import type { Effort, Laboratory } from '../../src/modules/axiom/missions/model.js'
 import { agentTeam } from '../../src/modules/axiom/missions/team.js'
@@ -116,11 +116,15 @@ function laboratoryOf(folder: string, refuse: string | undefined): Laboratory {
 export async function agentBench(
   t: TestContext,
   script: Script = {},
-  options: { limit?: number; costUsd?: number; refuse?: string | undefined } = {},
+  options: {
+    limit?: number
+    costUsd?: number
+    refuse?: string | undefined
+    proofs?: ProofOptions
+  } = {},
 ) {
   const folder = await mkdtemp(join(tmpdir(), 'axiom-agents-'))
   const calls: Asked[] = []
-  const limit = options.limit ?? 5
   const ask = async (call: AgentCall, signal: AbortSignal) => {
     const data = JSON.parse(call.context) as Record<string, unknown>
     const asked = { ...call, task: taskOf(call), data }
@@ -132,7 +136,7 @@ export async function agentBench(
     return replyOf(await Promise.race([answer, aborted]), options.costUsd)
   }
   const opened: Missions[] = []
-  const open = (enabled = true) => {
+  const open = (enabled = true, limit = options.limit ?? 5) => {
     const missions = new Missions({
       folder,
       catalog,
@@ -140,6 +144,7 @@ export async function agentBench(
       destination: openDestination(folder),
       allowAssistant: true,
       delay: 0,
+      ...(options.proofs && { proofs: options.proofs }),
       ...(enabled && {
         agents: {
           ask,

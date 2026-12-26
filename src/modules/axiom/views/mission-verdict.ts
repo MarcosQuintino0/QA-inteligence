@@ -25,6 +25,8 @@ import { comparison, decisive, impactBlock, planBlock, understoodBlock } from '.
 import { reviewText } from './mission-run.js'
 import { canRaise, isReal, missionHref, type MissionProps, readMark } from './mission-shared.js'
 import { guidanceList, historyBlock } from './mission-step.js'
+import { proofLink, proofsBlock } from './proof.js'
+import { sourcesBlock } from './proof-impact.js'
 
 /** How each outcome reads to the person, with its icon. */
 export const outcomes: Record<Outcome, { tone: Tone; icon: LucideName; title: string }> = {
@@ -60,7 +62,7 @@ function opinion(attempt: AttemptView) {
   return `<h3>O que o ${esc(last.who)} escreveu</h3><p class="v2-finding v2-literal">${esc(last.text)}</p><p class="v2-quiet">Texto original, sem edição.${others}</p>`
 }
 
-function proof(item: CaseView) {
+function proof(props: MissionProps, attempt: AttemptView, item: CaseView) {
   const result = decisive(item)
   if (!result) return ''
   const { evidence } = result
@@ -70,7 +72,7 @@ function proof(item: CaseView) {
     .filter((text) => text !== undefined)
     .map((text) => `<p class="v2-quiet">${esc(text)}</p>`)
     .join('')
-  return `<h3>${esc(item.spec.id)} · ${esc(item.spec.title)}</h3>${comparison(item)}<p class="v2-quiet">${esc(evidence.subject)}.${repeated}</p>${warnings}`
+  return `<h3>${esc(item.spec.id)} · ${esc(item.spec.title)}</h3>${comparison(item)}${proofLink(props, attempt, item)}<p class="v2-quiet">${esc(evidence.subject)}.${repeated}</p>${warnings}`
 }
 
 /** The failures. Without one, the first scenario that was executed. */
@@ -173,9 +175,16 @@ function nextSteps({ key, desk }: MissionProps, attempt: AttemptView) {
   return `<div class="v2-end">${review}${list}${retest}${raise}</div>`
 }
 
+/** A failure proves its scenario. Whether it is what the ticket reported is for the person. */
+const reach = ({ outcome, ticket }: AttemptView) =>
+  outcome === 'failed'
+    ? `<p>A falha confirmada vale para o cenário testado. Sozinha, ela não comprova o sintoma relatado no chamado. <a href="${esc(href('ticket', { id: ticket }))}">Comparar com o chamado</a></p>`
+    : ''
+
 function conclusion(props: MissionProps, attempt: AttemptView) {
+  const proofs = shown(attempt).map((item) => proof(props, attempt, item))
   const { icon, title } = outcomes[attempt.outcome ?? 'unknown']
-  return `<section class="v2-block v2-verdict" id="result">${blockTitle(icon, title, readMark(attempt))}<p>${counted(attempt)} ${esc(reviewText(attempt))}.</p>${opinion(attempt)}${shown(attempt).map(proof).join('')}${drafts(props.desk, attempt)}${reasoning('Como a conclusão foi obtida', steps(attempt))}<div class="v2-actions">${sources(props, attempt)}</div>${limits(attempt)}${nextSteps(props, attempt)}</section>`
+  return `<section class="v2-block v2-verdict" id="result">${blockTitle(icon, title, readMark(attempt))}<p>${counted(attempt)} ${esc(reviewText(attempt))}.</p>${reach(attempt)}${opinion(attempt)}${proofs.join('')}${drafts(props.desk, attempt)}${reasoning('Como a conclusão foi obtida', steps(attempt))}<div class="v2-actions">${sources(props, attempt)}</div>${limits(attempt)}${nextSteps(props, attempt)}</section>`
 }
 
 function stopped(attempt: AttemptView) {
@@ -200,6 +209,7 @@ export function resultPage(props: MissionProps, attempt: AttemptView) {
     planBlock(attempt),
     real ? '' : agentsBlock(attempt),
     impactBlock(props, attempt),
+    sourcesBlock(props, attempt),
     understoodBlock(props, attempt),
     guidance &&
       `<section class="v2-block">${blockTitle('message-square-text', 'Orientações')}${guidance}</section>`,
@@ -212,5 +222,7 @@ export function resultPage(props: MissionProps, attempt: AttemptView) {
       )
     : `<div class="v2-stream v2-more">${details}</div>`
   const agents = real ? `<div class="v2-more">${agentsBlock(attempt)}</div>` : ''
-  return `<div class="v2-reader">${frame(attempt, attempt.title)}${ended ? notices(attempt) : ''}${ended ? conclusion(props, attempt) : stopped(attempt)}${agents}${more}</div>`
+  const evidence = proofsBlock(props, attempt)
+  const proofs = evidence && `<div class="v2-more">${evidence}</div>`
+  return `<div class="v2-reader">${frame(attempt, attempt.title)}${ended ? notices(attempt) : ''}${ended ? conclusion(props, attempt) : stopped(attempt)}${proofs}${agents}${more}</div>`
 }

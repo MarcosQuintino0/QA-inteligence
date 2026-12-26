@@ -1,5 +1,6 @@
 import { AgentFailure, type AgentReply } from '../claude-agent.js'
 import { readAnswer, schemaOf, type Scope } from './agent-answers.js'
+import { ceilingOf } from './agent-ceiling.js'
 import type { AgentAnswers, AgentTask, AgentTurn } from './agent-model.js'
 import { systemOf } from './agent-prompts.js'
 import { InvalidAnswer } from './agent-reader.js'
@@ -77,10 +78,13 @@ function open(desk: Desk, question: Question<AgentTask>, round: number) {
   }
   const key: TurnKey = { attempt: attempt.id, role: question.role, task: question.task, round }
   const budgetUsd = store.owned(attempt.id, attempt.session, () => {
-    const left = agents.limitUsd[attempt.team.effort] - committedUsd(store, attempt.id)
+    const ceiling = ceilingOf(ports, attempt, agents.limitUsd[attempt.team.effort])
+    const left = ceiling.usd - committedUsd(store, attempt.id)
     const budget = Math.floor(Math.min(CALL_USD, left) * 100) / 100
-    if (budget < FLOOR_USD)
-      throw new AgentStop('budget', 'O teto de custo desta investigação foi atingido.')
+    if (budget < FLOOR_USD) {
+      const text = `O teto de custo desta investigação foi atingido.${ceiling.note}`
+      throw new AgentStop('budget', text)
+    }
     addTurn(store, key, { phase: attempt.phase, budgetUsd: budget, started: now(ports) })
     return budget
   })

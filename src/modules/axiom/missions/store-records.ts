@@ -131,6 +131,21 @@ export const resultsOf = (store: Store, attempt: string): CaseResult[] =>
     time: String(row.time),
   }))
 
+/** Digest of the evidence recorded for one execution, or undefined when it has no result. */
+export function recordedDigest(
+  store: Store,
+  run: Pick<CaseResult, 'caseId' | 'role' | 'round'> & { attempt: string },
+): string | undefined {
+  const row = store.get(
+    'SELECT digest FROM results WHERE attempt=? AND caseId=? AND role=? AND round=?',
+    run.attempt,
+    run.caseId,
+    run.role,
+    run.round,
+  )
+  return row && String(row.digest)
+}
+
 /** Cases whose stored evidence no longer matches its digest. */
 export const tamperedCases = (store: Store, attempt: string): string[] => [
   ...new Set(

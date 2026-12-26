@@ -83,8 +83,12 @@ test('a field that always shows zero does not pass as a correction', async () =>
 
 test('a product defect is never hidden by a change in the test', async () => {
   const change = { step: 'conferir', from: 'pedidos-encontrados', to: 'texto-busca' }
-  const { agent } = scripted({ ...diagnosis('automation'), change })
+  const { agent, contexts } = scripted({ ...diagnosis('automation'), change })
   const view = await investigated('busca-sem-diferenciar-letras', agent)
+  for (const question of contexts) {
+    assert.match(question, /"observacao"\s*:\s*"[^"]*PORTARIA/i)
+    assert.match(question, /"text"\s*:\s*"portaria"/)
+  }
   assert.equal(view.correction?.state, 'refused')
   assert.equal(view.correction.copy, undefined)
   assert.equal(view.conclusion?.cause, 'product')

@@ -113,8 +113,9 @@ export class FailureLab {
 
   /** Failed tests of the newest finished run. */
   failures(): FailureView[] {
-    const newest = this.store.list('pipeline').find((run) => run.status !== 'running')
-    return newest ? this.failuresOf(newest) : []
+    for (const run of this.store.every('pipeline'))
+      if (run.status !== 'running') return this.failuresOf(run)
+    return []
   }
   failure(id: string): FailureView | undefined {
     const run = this.runOf(id)
@@ -165,8 +166,12 @@ export class FailureLab {
   investigation(id: string): InvestigationView | undefined {
     return this.store.read('investigation', Number(/^F-(\d{1,9})$/.exec(id)?.[1] ?? 0))
   }
+  /** The newest page, followed by whatever is still in progress and no longer fits in it. */
   investigations(): InvestigationView[] {
-    return this.store.list('investigation')
+    const page = this.store.list('investigation')
+    const shown = new Set(page.map((view) => view.id))
+    const older = [...this.running.keys()].filter((id) => !shown.has(id)).reverse()
+    return [...page, ...older.flatMap((id) => this.investigation(id) ?? [])]
   }
   /** Screenshot by its digest. A changed file is not returned. */
   evidence(id: string) {
@@ -215,13 +220,13 @@ export class FailureLab {
    */
   private recover() {
     const ended = new Date().toISOString()
-    for (const run of this.store.list('pipeline')) {
+    for (const run of this.store.every('pipeline')) {
       const known = completed(run, this.specs) ?? run
       const next =
         run.status === 'running' ? { ...known, status: 'canceled' as const, ended } : known
       if (next !== run) this.store.save('pipeline', run.id, next)
     }
-    for (const view of this.store.list('investigation')) {
+    for (const view of this.store.every('investigation')) {
       if (over(view)) continue
       const problem =
         'O painel foi encerrado durante a investigação. O que já foi provado continua.'
@@ -316,12 +321,11 @@ export class FailureLab {
     }
   }
   private failuresOf(run: PipelineRecord): FailureView[] {
-    const views = this.store.list('investigation')
     return run.tests.flatMap((test) => {
       const spec = specOf(run, test)
       if (test.status !== 'failed' || !spec) return []
       const id = `${run.id}-${test.spec}`
-      const newest = views.find((view) => view.failure.id === id)
+      const newest = this.store.investigationOf(id)
       const investigation = newest && {
         id: newest.id,
         status: newest.status,
@@ -331,20 +335,18 @@ export class FailureLab {
     })
   }
   private record(run: PipelineRecord, test: TestRun): Omit<FailureRecord, 'id' | 'spec'> {
-    const history = this.store
-      .list('pipeline')
-      .filter((item) => item.id < run.id)
-      .flatMap((item) =>
-        item.tests
-          // A result of another specification says nothing about this one.
-          .filter((other) => other.spec === test.spec && other.digest === test.digest)
-          .map(({ status, started }) => ({
-            pipeline: item.id,
-            screen: item.screen,
-            status,
-            time: started,
-          })),
-      )
+    // The page starts at this run, so an old failure keeps the results from before it.
+    const history = this.store.list('pipeline', run.id).flatMap((item) =>
+      item.tests
+        // A result of another specification says nothing about this one.
+        .filter((other) => other.spec === test.spec && other.digest === test.digest)
+        .map(({ status, started }) => ({
+          pipeline: item.id,
+          screen: item.screen,
+          status,
+          time: started,
+        })),
+    )
     return { project, pipeline: run.id, job: testJob(run.id), run: test, history }
   }
 }

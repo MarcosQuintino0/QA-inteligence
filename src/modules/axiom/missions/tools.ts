@@ -1,3 +1,4 @@
+import type { Recording } from '../proofs/recorder.js'
 import type { CaseTools, LabOperation, LabReceipt, LabRequest } from './model.js'
 import { Interruption } from './store.js'
 import { type Attempt, findAttempt, patchAttempt } from './store-attempts.js'
@@ -22,6 +23,8 @@ export interface Execution {
   /** Round, with the salt of a restarted case. */
   round: string
   loseAt: string | undefined
+  /** Keeps the evidence of this execution. It applies each batch exactly once. */
+  recording?: Pick<Recording, 'reader' | 'perform' | 'recover'> | undefined
 }
 
 interface Known {
@@ -104,24 +107,30 @@ async function act(
   step: string,
   requests: LabRequest[],
 ): Promise<LabReceipt[]> {
-  const { attempt, caseId, role, round } = execution
+  const { attempt, caseId, role, round, recording } = execution
   const operations = requests.map((request, index): LabOperation => {
     const key = `${attempt.id}:${caseId}:${role}:${round}:${step}:${index}`
     return { ...request, key }
   })
   const known = operations.map((operation) => recall(ports, execution, operation.key))
   const receipts = known.flatMap((entry) => (entry.receipt ? [entry.receipt] : []))
-  if (receipts.length === operations.length) return receipts
+  if (receipts.length === operations.length) {
+    await recording?.recover(operations, receipts)
+    return receipts
+  }
   if (receipts.length > 0) throw new Unsettled(caseId)
   const fresh = known.every((entry) => !entry.recorded)
-  const lose = intend(ports, execution, operations, fresh && execution.loseAt === step)
-  return send(ports, execution, operations, lose)
+  const apply = async () => {
+    const lose = intend(ports, execution, operations, fresh && execution.loseAt === step)
+    return send(ports, execution, operations, lose)
+  }
+  return recording ? recording.perform(operations, apply) : apply()
 }
 
 /** The tools of one execution. Every write is journaled before it reaches the laboratory. */
 export function caseTools(ports: Ports, execution: Execution): CaseTools {
   return {
-    lab: ports.laboratory.reader(execution.attempt.base),
+    lab: execution.recording?.reader ?? ports.laboratory.reader(execution.attempt.base),
     act: (step, requests) => act(ports, execution, step, requests),
   }
 }

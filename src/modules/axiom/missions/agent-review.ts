@@ -2,10 +2,11 @@
  * Independent review by a real agent. It writes its own cases before seeing any result, the
  * engine runs them and repeats the chosen ones, and only then the reviewer reads everything.
  */
-import { reviewCasesOf } from './agent-cases.js'
+import { reproducedDifference, reviewCasesOf } from './agent-cases.js'
 import type { AgentAnswers } from './agent-model.js'
 import { scopeOf, sourcesOf } from './agent-prompts.js'
 import { observationOf } from './agent-steps.js'
+import { lowerCases, unsupportedCases } from './agent-support.js'
 import { AgentStop, askAgent } from './agent-turn.js'
 import type { CaseSpec, CaseView, ReviewState, Role } from './model.js'
 import { type Attempt, patchAttempt } from './store-attempts.js'
@@ -35,7 +36,7 @@ async function runOwn(ports: Ports, job: Job, attempt: Attempt, item: CaseView):
   const { spec } = item
   const round = item.results.length + 1
   const row = { caseId: spec.id, salt: 0 }
-  const run = { row, role: 'reviewer' as const, round, spec }
+  const run = { row, role: 'reviewer' as const, round, agent: 'Revisor', spec }
   const execution = await execute(ports, job, attempt, run).catch((error: unknown) => {
     if (error instanceof Unsettled) return withoutAnswer('A simultaneidade se perdeu na retomada.')
     throw error
@@ -73,26 +74,30 @@ function repeatedCases(ports: Ports, attempt: Attempt) {
 }
 
 /**
- * How the review ends, from the records alone. A failure that only the reviewer reproduced is a
- * divergence even without the final opinion, and no opinion dismisses it.
+ * How the review ends, from the records alone. A difference that only the reviewer reproduced is a
+ * divergence even without the final opinion or the support of a rule, and no opinion dismisses it. A reviewer that disagrees
+ * with any result, including one of its own cases, never confirms the review.
  */
-function reviewState(ports: Ports, id: string, heard: boolean): ReviewState {
+function reviewState(ports: Ports, id: string, judged?: AgentAnswers['judge']): ReviewState {
   const cases = casesOf(ports.store, id)
   const own = reviewCasesOf(ports.store, id)
   const proved = cases.some((row) => row.status === 'failed')
-  const missed = !proved && own.some((item) => item.status === 'failed')
-  if (missed || cases.some((row) => row.review === 3)) return 'diverged'
+  const missed = !proved && own.some(reproducedDifference)
+  const disagreed = judged?.decisions.some((entry) => !entry.agrees)
+  if (missed || disagreed || cases.some((row) => row.review === 3)) return 'diverged'
   const open = !proved && own.some((item) => item.status !== 'passed')
-  const confirmed = heard && !open && cases.some((row) => row.review === 2)
+  const confirmed = judged && !open && cases.some((row) => row.review === 2)
   return confirmed ? 'confirmed' : 'pending'
 }
 
+/** Record every disagreement. A repeated case loses its conclusion, and an own one its support. */
 function applyJudgement(ports: Ports, attempt: Attempt, judged: AgentAnswers['judge']): void {
-  for (const row of casesOf(ports.store, attempt.id).filter((entry) => entry.review === 2)) {
-    const decision = judged.decisions.find((entry) => entry.caseId === row.caseId)
-    if (!decision || decision.agrees) continue
-    const note = `O revisor não concordou: ${decision.reason}`
-    saveCase(ports.store, attempt.id, { ...row, review: 3, status: 'unknown', note })
+  const rows = casesOf(ports.store, attempt.id)
+  for (const { caseId, reason } of judged.decisions.filter((entry) => !entry.agrees)) {
+    const note = `O revisor não concordou: ${reason}`
+    log(ports, attempt, 'Revisor', `${caseId}: ${note}`)
+    const row = rows.find((entry) => entry.caseId === caseId && entry.review === 2)
+    if (row) saveCase(ports.store, attempt.id, { ...row, review: 3, status: 'unknown', note })
   }
 }
 
@@ -105,7 +110,10 @@ async function judge(ports: Ports, job: Job, attempt: Attempt, role: Role): Prom
   const own = reviewCasesOf(ports.store, attempt.id)
   const observacoes = [
     ...repeatedCases(ports, attempt),
-    ...own.map((item) => observationOf(item.spec, item.status, item.results)),
+    ...own.map((item) => ({
+      ...observationOf(item.spec, item.status, item.results),
+      nota: item.note,
+    })),
   ]
   const ids = observacoes.map((item) => item.caseId)
   const judged = await askAgent(ports, job, attempt, {
@@ -117,11 +125,13 @@ async function judge(ports: Ports, job: Job, attempt: Attempt, role: Role): Prom
   return () => {
     applyJudgement(ports, attempt, judged)
     log(ports, attempt, agentName(role), 'Parecer da revisão recebido.')
-    closeWith(ports, attempt, reviewState(ports, attempt.id, true))
+    closeWith(ports, attempt, reviewState(ports, attempt.id, judged))
   }
 }
 
 async function nextStep(ports: Ports, job: Job, attempt: Attempt, role: Role): Promise<Commit> {
+  const weak = unsupportedCases(ports, attempt)
+  if (weak.length > 0) return () => lowerCases(ports, attempt, weak)
   await askAgent(ports, job, attempt, {
     role,
     task: 'challenge',
@@ -154,7 +164,7 @@ export async function agentReviewStep(ports: Ports, job: Job, attempt: Attempt):
     const { message } = error
     return () => {
       log(ports, attempt, 'Motor', `A revisão ficou sem parecer. ${message}`)
-      closeWith(ports, attempt, reviewState(ports, attempt.id, false))
+      closeWith(ports, attempt, reviewState(ports, attempt.id))
     }
   }
 }

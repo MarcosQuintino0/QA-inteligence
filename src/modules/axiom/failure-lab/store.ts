@@ -6,6 +6,9 @@ import { openDatabase } from '../missions/laboratory-store.js'
 import { sha256 } from '../missions/store.js'
 import type { InvestigationView, PipelineRecord } from './model.js'
 
+/** Most records that one page shows. */
+const pageSize = 100
+
 const schema = `
 CREATE TABLE IF NOT EXISTS records(kind TEXT, id INTEGER, body TEXT, digest TEXT,
  PRIMARY KEY(kind, id));
@@ -81,12 +84,34 @@ export class FailureStore {
     const row = this.db.prepare('SELECT * FROM records WHERE kind=? AND id=?').get(kind, id)
     return row && this.decode(kind, row)
   }
-  /** Newest first. */
-  list<K extends keyof Kinds>(kind: K): Kinds[K][] {
+  /**
+   * One page, newest first, of the records before `before`. It leaves older records out, so what is
+   * running or already paid is decided with `every` or `investigationOf`.
+   */
+  list<K extends keyof Kinds>(kind: K, before = Number.MAX_SAFE_INTEGER): Kinds[K][] {
     return this.db
-      .prepare('SELECT * FROM records WHERE kind=? ORDER BY id DESC LIMIT 100')
-      .all(kind)
+      .prepare('SELECT * FROM records WHERE kind=? AND id<? ORDER BY id DESC LIMIT ?')
+      .all(kind, before, pageSize)
       .map((row) => this.decode(kind, row))
+  }
+  /** All the records of a kind, newest first, read one at a time. */
+  *every<K extends keyof Kinds>(kind: K): Generator<Kinds[K], void> {
+    // The numbers come first, so the caller may save a record while it goes through them.
+    const rows = this.db.prepare('SELECT id FROM records WHERE kind=? ORDER BY id DESC').all(kind)
+    for (const { id } of rows) {
+      const value = this.read(kind, Number(id))
+      if (value) yield value
+    }
+  }
+  /** Newest investigation of one failure, however old it is. */
+  investigationOf(failure: string): InvestigationView | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM records WHERE kind='investigation'
+         AND json_extract(body,'$.failure.id')=? ORDER BY id DESC LIMIT 1`,
+      )
+      .get(failure)
+    return row && this.decode('investigation', row)
   }
   /** Only this class writes these rows. The digest shows whether anything changed them later. */
   private decode<K extends keyof Kinds>(kind: K, row: Record<string, unknown>): Kinds[K] {

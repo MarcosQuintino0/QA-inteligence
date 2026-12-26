@@ -7,6 +7,7 @@ import { flowStyles } from './styles-flow.js'
 import { knowledgeStyles } from './styles-knowledge.js'
 import { layout } from './styles-layout.js'
 import { missionStyles } from './styles-missions.js'
+import { proofStyles } from './styles-proof.js'
 import { repoStyles } from './styles-repos.js'
 import { testsStyles } from './styles-tests.js'
 import { v2Styles } from './styles-v2.js'
@@ -21,4 +22,4 @@ const catalogs = catalogStyles + repoStyles + knowledgeStyles + missionStyles
 
 /** The whole stylesheet of the panel, generated from the tokens. */
 export const styles =
-  shared + screens + catalogs + v2Styles + v2PanelStyles + v2PageStyles + detailStyles
+  shared + screens + catalogs + v2Styles + v2PanelStyles + v2PageStyles + detailStyles + proofStyles

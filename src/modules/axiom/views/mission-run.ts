@@ -8,6 +8,8 @@ import { impactBlock, planBlock, understoodBlock } from './mission-plan.js'
 import { canRaise, duration, isActive, type MissionProps } from './mission-shared.js'
 import { nowText, progressOf, stageCount, stageLinks } from './mission-stages.js'
 import { guidanceList, historyBlock } from './mission-step.js'
+import { proofsBlock } from './proof.js'
+import { sourcesBlock } from './proof-impact.js'
 
 const reviewNames = {
   none: 'Sem revisor',
@@ -86,8 +88,9 @@ export function runPage(props: MissionProps, attempt: AttemptView) {
   const side = `<div class="v2-side">${part('phases', phases(stageLinks(attempt)))}${guide(props, attempt)}${foot(props, attempt)}</div>`
   const stream = [
     part('plan', planBlock(attempt)),
+    part('proofs', proofsBlock(props, attempt)),
     part('agents', agentsBlock(attempt)),
-    part('impact', impactBlock(props, attempt)),
+    part('impact', impactBlock(props, attempt) + sourcesBlock(props, attempt)),
     part('understood', understoodBlock(props, attempt)),
     part('history', historyBlock(props, attempt)),
   ]

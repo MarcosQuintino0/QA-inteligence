@@ -13,16 +13,19 @@ import {
 import type { AttemptView, QuestionView } from '../missions/model.js'
 import { teamOf } from '../missions/team.js'
 import { stepPage } from './mission-frame.js'
+import { dollars } from './mission-mode.js'
 import {
   act,
   agentDetail,
   canRaise,
   effortNames,
   isOpen,
+  isReal,
   kindNames,
   type MissionProps,
   unavailable,
 } from './mission-shared.js'
+import { hidden } from './setup-parts.js'
 
 const back = (attempt: AttemptView, label: string) =>
   textLink({ href: href('mission', { id: attempt.id }), label, icon: 'back' })
@@ -130,7 +133,38 @@ export function missionQuestion(props: MissionProps) {
   )
 }
 
-function raiseForm(props: MissionProps, attempt: AttemptView) {
+const authorize = (props: MissionProps, attempt: AttemptView, label: string, bodyHtml: string) =>
+  form({ csrf: props.key, op: 'mission-raise', id: attempt.id, label, kind: 'primary', bodyHtml })
+
+/** What a reviewer changes in a real investigation. Only Claude works in it. */
+function realReview(props: MissionProps, attempt: AttemptView) {
+  const limits = props.desk.realAgents?.limitUsd
+  if (!limits)
+    return {
+      items: [],
+      html: notice(
+        'idle',
+        'Para chamar o revisor, abra o painel com AXIOM_AGENTS=1 e AXIOM_REAL_MISSIONS=1.',
+      ),
+    }
+  return {
+    items: [
+      { name: kindNames.reviewer, text: `Claude, ${agentDetail('claude', 'reviewer')}` },
+      {
+        name: 'Novo teto de custo',
+        text: `Com o revisor, a investigação inteira pode custar até ${dollars(limits.moderate)}. O que já foi gasto entra na conta.`,
+      },
+    ],
+    html:
+      notice(
+        'warn',
+        'O revisor chama o Claude real. O texto fictício vai para o provedor e consome cota.',
+      ) + authorize(props, attempt, 'Autorizar revisão com o Claude', hidden('reviewer', 'claude')),
+  }
+}
+
+/** In the simulation the reviewer is a choice, and the simulated one is the default. */
+function simulatedReview(props: MissionProps, attempt: AttemptView) {
   const disabled = !props.desk.allowAssistant
   const real = (value: 'claude' | 'codex', label: string) => ({
     value,
@@ -147,14 +181,13 @@ function raiseForm(props: MissionProps, attempt: AttemptView) {
       real('codex', 'Codex'),
     ],
   })
-  return form({
-    csrf: props.key,
-    op: 'mission-raise',
-    id: attempt.id,
-    label: 'Autorizar revisão',
-    kind: 'primary',
-    bodyHtml: field,
-  })
+  const warning = props.desk.allowAssistant
+    ? notice(
+        'warn',
+        'Com Claude ou Codex, o texto fictício vai para o provedor e pode consumir cota. O custo é desconhecido e não há teto.',
+      )
+    : notice('idle', 'Inicie o painel com AXIOM_AGENTS=1 para usar Claude ou Codex.')
+  return { items: [], html: warning + authorize(props, attempt, 'Autorizar revisão', field) }
 }
 
 function raisePanel(props: MissionProps, attempt: AttemptView) {
@@ -163,12 +196,7 @@ function raisePanel(props: MissionProps, attempt: AttemptView) {
   const why = attempt.counts.failed
     ? 'Há falha registrada e ainda não há conferência independente.'
     : 'Um segundo agente confere o resultado sem ler a conclusão inicial.'
-  const warning = props.desk.allowAssistant
-    ? notice(
-        'warn',
-        'Com Claude ou Codex, o texto fictício vai para o provedor, pode consumir cota e o custo é desconhecido.',
-      )
-    : notice('idle', 'Inicie o painel com AXIOM_AGENTS=1 para usar Claude ou Codex.')
+  const review = isReal(attempt) ? realReview(props, attempt) : simulatedReview(props, attempt)
   return panel(
     'Um segundo agente pode conferir',
     readout([
@@ -177,13 +205,13 @@ function raisePanel(props: MissionProps, attempt: AttemptView) {
         name: `${effortNames[effort]} para Moderado`,
         text: `O executor não muda. O revisor trabalha em sessão separada. O limite passa de ${limitMinutes} para ${minutes} minutos.`,
       },
+      ...review.items,
       {
         name: 'O que será preservado',
         text: 'Fontes, plano e evidências desta tentativa. O revisor começa pelo caso restaurado.',
       },
     ]) +
-      warning +
-      raiseForm(props, attempt) +
+      review.html +
       decision(back(attempt, `Manter ${effortNames[effort]}`)),
   )
 }

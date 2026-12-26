@@ -35,16 +35,46 @@ function statusOf(results: CaseResult[]): Outcome | 'pending' | 'analysis' {
   return second === 'failed' ? 'failed' : 'unknown'
 }
 
+/**
+ * Whether the values differed twice in a case of the reviewer. It is a fact of the records, and
+ * proves a defect only when the case also ends as failed.
+ */
+export const reproducedDifference = ({ results }: CaseView) => statusOf(results) === 'failed'
+
+/**
+ * Status and reason after the rules and the final opinion. Without the rules nothing is concluded.
+ * An opinion takes the support of a success away, but never dismisses a failure that they back.
+ */
+function concluded(results: CaseResult[], objection: string | undefined) {
+  const status = statusOf(results)
+  const last = results.at(-1)?.evidence
+  const unsupported = last?.unsupported === true
+  const reason = [
+    objection === undefined ? '' : `O revisor não concordou: ${objection}`,
+    unsupported && status === 'failed' ? 'Os valores foram diferentes nas duas execuções.' : '',
+    unsupported ? (last.caution ?? '') : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+  if (reason !== '' && (status === 'passed' || status === 'failed')) {
+    const lowered = unsupported || status === 'passed'
+    return { status: lowered ? ('unknown' as const) : status, note: reason }
+  }
+  return { status, note: status === 'unknown' ? (last?.inconclusive ?? 'Não se repetiu.') : '' }
+}
+
 /** Cases that the reviewer wrote, with what the laboratory returned. */
 export function reviewCasesOf(store: Store, attempt: string): CaseView[] {
-  const accepted = turnsOf(store, attempt).find((turn) => turn.answer?.task === 'challenge')
-  if (accepted?.answer?.task !== 'challenge') return []
+  const answers = turnsOf(store, attempt).flatMap((turn) => turn.answer ?? [])
+  const accepted = answers.find((answer) => answer.task === 'challenge')
+  if (!accepted) return []
+  const judged = answers.find((answer) => answer.task === 'judge')
   const results = resultsOf(store, attempt)
-  return accepted.answer.cases.map((item, index) => {
+  return accepted.cases.map((item, index) => {
     const spec = specOf(item, caseId('RV', index), 'Revisor')
     const own = results.filter((result) => result.caseId === spec.id)
-    const status = statusOf(own)
-    const reason = own.at(-1)?.evidence.inconclusive ?? 'Não se repetiu.'
-    return { spec, status, results: own, note: status === 'unknown' ? reason : '' }
+    const decision = judged?.decisions.find((entry) => entry.caseId === spec.id)
+    const objection = decision?.agrees === false ? decision.reason : undefined
+    return { spec, results: own, ...concluded(own, objection) }
   })
 }

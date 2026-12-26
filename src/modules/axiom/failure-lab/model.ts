@@ -47,6 +47,12 @@ export interface Truth {
   observed: string
   matches: boolean
 }
+/** The synthetic sale of a run, read back from the laboratory after it was created. */
+export interface SaleData {
+  cents: number
+  installments: number
+  note: string
+}
 /** One real execution of one test in the browser. */
 export interface TestRun {
   spec: string
@@ -55,6 +61,8 @@ export interface TestRun {
   screen: ScreenRevision
   version: string
   sale: string
+  /** Absent when no sale was created and in a record from before it was kept. */
+  data?: SaleData
   status: 'passed' | 'failed'
   kind: FailureKind
   expected: string

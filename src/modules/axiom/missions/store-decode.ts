@@ -6,23 +6,28 @@ type Fields = Record<string, unknown>
 
 const invalid = () => new Error('Invalid stored record')
 
-function record(value: unknown): Fields {
+/** Require a stored object. */
+export function record(value: unknown): Fields {
   if (!isRecord(value)) throw invalid()
   return value
 }
-function text(value: unknown): string {
+/** Require a stored string. */
+export function text(value: unknown): string {
   if (typeof value !== 'string') throw invalid()
   return value
 }
-function amount(value: unknown): number {
+/** Require a stored number. */
+export function amount(value: unknown): number {
   if (typeof value !== 'number') throw invalid()
   return value
 }
-function flag(value: unknown): boolean {
+/** Require a stored boolean. */
+export function flag(value: unknown): boolean {
   if (typeof value !== 'boolean') throw invalid()
   return value
 }
-function list<T>(value: unknown, read: (entry: unknown) => T): T[] {
+/** Require a stored list and read every entry. */
+export function list<T>(value: unknown, read: (entry: unknown) => T): T[] {
   if (!Array.isArray(value)) throw invalid()
   return value.map((entry: unknown) => read(entry))
 }
@@ -105,7 +110,7 @@ export function readImpact(body: string): Impact {
 /** Read stored evidence. */
 export function readEvidence(body: string): Evidence {
   const evidence = record(JSON.parse(body))
-  const { caution, inconclusive } = evidence
+  const { caution, inconclusive, unsupported } = evidence
   return {
     subject: text(evidence.subject),
     expected: text(evidence.expected),
@@ -116,6 +121,7 @@ export function readEvidence(body: string): Evidence {
       return { time: text(line.time), source: text(line.source), text: text(line.text) }
     }),
     ...(caution === undefined ? {} : { caution: text(caution) }),
+    ...(unsupported === true && { unsupported }),
     ...(inconclusive === undefined ? {} : { inconclusive: text(inconclusive) }),
   }
 }

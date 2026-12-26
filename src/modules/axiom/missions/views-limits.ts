@@ -1,5 +1,6 @@
-import { reviewCasesOf } from './agent-cases.js'
+import { reproducedDifference, reviewCasesOf } from './agent-cases.js'
 import { turnsOf } from './agent-store.js'
+import type { CaseView } from './model.js'
 import { type Attempt, findAttempt, isLive } from './store-attempts.js'
 import { readImpact } from './store-decode.js'
 import { adviceOf, casesOf, guidanceOf, plansOf, tamperedCases } from './store-records.js'
@@ -20,6 +21,13 @@ function caseLimits(ports: Ports, attempt: Attempt): string[] {
   return [...own, ...skipped]
 }
 
+/** A difference without the support of a rule is told, but it is not called a defect. */
+function reviewResult(item: CaseView): string {
+  if (item.status === 'failed') return 'falhou'
+  const open = 'ficou sem conclusão'
+  return reproducedDifference(item) ? `falhou na comparação, mas ${open}` : open
+}
+
 /** Rules in conflict, calls without an answer and failures that only the reviewer found. */
 function agentLimits(ports: Ports, attempt: Attempt): string[] {
   if (attempt.team.mode !== 'agents') return []
@@ -33,8 +41,8 @@ function agentLimits(ports: Ports, attempt: Attempt): string[] {
   const found = reviewCasesOf(ports.store, attempt.id)
     .filter((item) => item.status === 'failed' || item.status === 'unknown')
     .map((item) => {
-      const result = item.status === 'failed' ? 'falhou' : 'ficou sem conclusão'
-      return `${item.spec.id}, caso do revisor, ${result}: ${item.spec.title}`
+      const reason = item.note && `. ${item.note}`
+      return `${item.spec.id}, caso do revisor, ${reviewResult(item)}: ${item.spec.title}${reason}`
     })
   return [...divergent, ...lost, ...found]
 }

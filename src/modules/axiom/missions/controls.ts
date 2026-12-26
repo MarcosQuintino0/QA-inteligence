@@ -1,3 +1,4 @@
+import { acceptCeiling } from './agent-ceiling.js'
 import { checkTeam } from './commands.js'
 import { type AgentClient, Refusal, type Team } from './model.js'
 import { findPublication } from './publications.js'
@@ -124,6 +125,11 @@ export function raiseEffort(desk: Desk, id: string, client: AgentClient): void {
     if (attempt.team.effort !== 'light' || (!isLive(attempt.status) && !concluded))
       throw new Refusal('Só uma tentativa leve e não interrompida pode subir para Moderado.')
     const real = attempt.team.mode === 'agents'
+    // The person authorizes this exact client. Another choice is never replaced by a paid one.
+    if (real && client !== 'claude')
+      throw new Refusal(
+        'Nesta investigação, o revisor precisa ser o Claude. Atualize a página e autorize de novo.',
+      )
     const reviewer = real ? agentTeam('moderate') : teamOf('moderate', { reviewer: client })
     const team: Team = {
       ...reviewer,
@@ -133,6 +139,7 @@ export function raiseEffort(desk: Desk, id: string, client: AgentClient): void {
     if (concluded) reopen(desk, attempt)
     else if (attempt.phase === 'verdict') patchAttempt(store, id, { phase: 'review' })
     patchAttempt(store, id, { team, review: 'pending' })
+    acceptCeiling(desk.ports, id, team)
     log(desk.ports, attempt, 'Motor', 'Esforço elevado para Moderado, com revisor independente.')
   })
 }

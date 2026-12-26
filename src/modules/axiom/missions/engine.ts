@@ -1,4 +1,7 @@
 import type { Advisor } from '../advisor.js'
+import type { ProofRun } from '../proofs/model.js'
+import { type BeginCapture, ProofRecorder } from '../proofs/recorder.js'
+import { ProofVault } from '../proofs/vault.js'
 import type { MissionAgents } from './agent-model.js'
 import { installFix, receiveTickets, retestAttempt, startAttempt } from './commands.js'
 import {
@@ -45,7 +48,7 @@ import {
   newestArrivals,
   patchAttempt,
 } from './store-attempts.js'
-import { interruptAdvice } from './store-records.js'
+import { interruptAdvice, recordedDigest } from './store-records.js'
 import { attemptView, summaryOf, ticketView } from './views.js'
 import { applyWish, log, type Ports } from './worker-context.js'
 
@@ -61,7 +64,25 @@ export interface MissionOptions {
   advisor?: Advisor
   /** Real agents. Without them only the simulation may be started. */
   agents?: MissionAgents
+  /** Keep evidence of every execution. Absent, nothing is recorded. */
+  proofs?: ProofOptions
   clock?: () => number
+}
+
+export interface ProofOptions {
+  /** Product that owns the vault. */
+  product: string
+  /** Opens the page of the product. Undefined keeps only the steps and records. */
+  capture: BeginCapture | undefined
+  impactProfile?: string | undefined
+}
+
+function openProofs(ports: Ports, folder: string, options: ProofOptions): ProofRecorder {
+  const { clock, laboratory, store } = ports
+  const { product, capture, impactProfile } = options
+  const recorded = (run: ProofRun) => recordedDigest(store, run)
+  const vault = new ProofVault({ folder, product, clock, recorded })
+  return new ProofRecorder({ vault, laboratory, clock, capture, impactProfile })
 }
 
 function recoverAttempt(ports: Ports, attempt: Attempt): void {
@@ -117,12 +138,19 @@ export class Missions implements MissionReads {
     this.queue = new Queue(this.ports)
     this.desk = { ports: this.ports, queue: this.queue }
     try {
+      if (options.proofs) this.ports.proofs = openProofs(this.ports, options.folder, options.proofs)
       recover(this.ports)
     } catch (error) {
+      this.ports.proofs?.vault.close()
       this.ports.store.close()
       throw error
     }
     this.queue.pump()
+  }
+
+  /** Evidence of the executions. Undefined when the capability is off. */
+  get proofs(): ProofVault | undefined {
+    return this.ports.proofs?.vault
   }
 
   receive(what: 'one' | 'batch'): TicketView[] {
@@ -249,6 +277,7 @@ export class Missions implements MissionReads {
 
   private async shutdown(): Promise<void> {
     await this.queue.close()
+    this.ports.proofs?.vault.close()
     this.ports.store.close()
     this.ports.laboratory.close()
     this.ports.destination.close()

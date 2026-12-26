@@ -1,3 +1,4 @@
+import { attachImpact } from '../proofs/impact.js'
 import { type Phase, phases, type Plan } from './model.js'
 import { type Attempt, loadAttempt, patchAttempt } from './store-attempts.js'
 import { addCases, addPlan, casesOf, plansOf, release, saveQuestion } from './store-records.js'
@@ -46,8 +47,10 @@ function readSources(ports: Ports, attempt: Attempt): Commit {
 
 async function analyseImpact(ports: Ports, job: Job, attempt: Attempt): Promise<Commit> {
   const impact = ports.catalog.impact(attempt.ticketNumber, attempt.version)
+  const sources = await attachImpact(ports, attempt)
   await consultAll(ports, job, attempt, 'coordinator')
   return () => {
+    if (sources) log(ports, attempt, 'Fontes locais', sources)
     patchAttempt(ports.store, attempt.id, { impact: JSON.stringify(impact) })
     log(ports, attempt, 'Motor', `Impacto calculado: nota ${impact.score} de 10.`)
     advance(ports, attempt.id, 'impact')

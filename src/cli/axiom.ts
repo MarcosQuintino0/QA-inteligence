@@ -17,6 +17,12 @@ function ownSpace(env: NodeJS.ProcessEnv, options: Omit<Options, 'demo'>) {
   const [first] = new Registry(options.folder).list()
   return first && productSpace(first, options)
 }
+/** Recording opens a browser for each execution, so it only starts when the operator asks. */
+function proofsFrom(env: NodeJS.ProcessEnv) {
+  if (env.AXIOM_PROOFS !== '1') return
+  const impactProfile = env.AXIOM_IMPACT_PROFILE
+  return { capture: true, ...(impactProfile && { impactProfile }) }
+}
 /**
  * A product registered before the simulation existed keeps its address. A simulation that cannot
  * open, such as when another panel uses its folder, never stops the products of the person.
@@ -25,7 +31,8 @@ function simulation(options: Omit<Options, 'demo'>, env: NodeJS.ProcessEnv) {
   if (new Registry(options.folder).find(marketId)) return
   try {
     const agents = agentsFrom(env)
-    return marketSpace({ ...options, ...(agents && { agents }) })
+    const proofs = proofsFrom(env)
+    return marketSpace({ ...options, ...(agents && { agents }), ...(proofs && { proofs }) })
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     console.error('AXIOM · Mercado Demo indisponível. ' + reason)

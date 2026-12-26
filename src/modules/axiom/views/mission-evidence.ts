@@ -73,7 +73,7 @@ function executions(results: CaseResult[], real: boolean) {
 
 const eventTime = (time: string) => (/^\d{4}-/.test(time) ? clock(time) : time)
 
-function proof(attempt: AttemptView, current: CaseView) {
+function proof(attempt: AttemptView, current: CaseView, linkHtml: string) {
   const result = decisive(current)
   if (!result)
     return blank({
@@ -97,6 +97,7 @@ function proof(attempt: AttemptView, current: CaseView) {
       },
       `<p>${esc(evidence.subject)}</p>`,
       comparison(current),
+      linkHtml,
       ...warnings.map((item) => item || ''),
       '<h3>Sequência observada</h3>',
       records(timeline),
@@ -120,8 +121,12 @@ function others(attempt: AttemptView, current: CaseView) {
   )
 }
 
-/** The page of one scenario, chosen in the address. */
-export function scenarioPage(attempt: AttemptView, asked: string | null) {
+/** The page of one scenario, chosen in the address, with the link to its recording. */
+export function scenarioPage(
+  attempt: AttemptView,
+  asked: string | null,
+  recording: (item: CaseView) => string,
+) {
   const current = chosen(attempt, asked)
   const links = trail(
     backLink(missionHref(attempt.id), 'Investigação'),
@@ -138,6 +143,6 @@ export function scenarioPage(attempt: AttemptView, asked: string | null) {
     subtitle: `${current.spec.id} · ${attempt.title}`,
   })
   const note = current.note ? `<div class="v2-notices">${notice('idle', current.note)}</div>` : ''
-  const body = `${note}<div class="v2-stream">${proof(attempt, current)}${design(current)}${others(attempt, current)}</div>`
+  const body = `${note}<div class="v2-stream">${proof(attempt, current, recording(current))}${design(current)}${others(attempt, current)}</div>`
   return `<div class="v2-reader">${links}${title}${isOpen(attempt) ? part('scenario', body) : body}</div>`
 }

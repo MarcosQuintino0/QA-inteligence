@@ -1,4 +1,5 @@
 import type { Advisor } from '../advisor.js'
+import type { ProofRecorder } from '../proofs/recorder.js'
 import type { MissionAgents } from './agent-model.js'
 import type { Catalog, Destination, Laboratory } from './model.js'
 import { Interruption, type Store } from './store.js'
@@ -18,6 +19,8 @@ export interface Ports {
   allowAssistant: boolean
   /** Real agents, when the operator enabled them. */
   agents: MissionAgents | undefined
+  /** Recorder of the evidence, when the capability is on. */
+  proofs?: ProofRecorder
 }
 
 /** One worker of the queue: the attempt and the session that it owns. */

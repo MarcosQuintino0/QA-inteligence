@@ -667,6 +667,25 @@ A ordem é fixa:
 - Não esconda uma falha, uma dúvida ou uma ação pendente.
 - Cada trecho tem `id`. É assim que ele continua aberto depois de uma atualização.
 
+### Evidência de um caso
+
+**Código:** `gallery`, `stage`, `film`, `moments`, `changes` e `exchange`, em `design/proof.ts`. O estilo fica em `design/styles-proof.ts`.
+
+- **Galeria:** uma imagem por caso, no resultado. O cartão inteiro é o link. Falhas vêm primeiro.
+- **Página da prova:** usa `.v2-proof`, com até 1240 px. A ordem é esperado e obtido, avisos, vídeo ou imagem com os passos ao lado, dados, requisições, comparação e origem.
+- **Palco:** mostra uma mídia por vez. As miniaturas são links e funcionam sem JavaScript.
+- **Passos:** com o vídeo no palco, cada passo leva ao momento dele. Com uma imagem, a hora não aparece.
+- **Ausência:** diga se o arquivo expirou, foi apagado ou mudou. Os dados continuam na página.
+- **Evite** abrir a mídia em uma janela por cima da página, e tratar uma execução interrompida como resultado.
+
+### Revisão da entrega
+
+**Código:** `attachment` e `toggle`, em `design/proof.ts`, e a classe `.v2-send`.
+
+- O texto, os anexos e os botões ficam em um só formulário. Baixar sempre salva antes o que está na tela.
+- Os anexos ficam agrupados por caso e execução, com a contagem no título. Só a primeira execução de uma falha começa aberta. A barra de ações acompanha a rolagem no computador e fica no fim no celular.
+- A página diz que nada é enviado. Uma proposta espera a decisão da pessoa.
+
 ### Quadrado do tipo
 
 **Código:** `symbol(ícone, aparência)`.

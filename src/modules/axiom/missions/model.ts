@@ -129,6 +129,8 @@ export interface Evidence {
   timeline: { time: string; source: string; text: string }[]
   /** What the evidence does not prove. */
   caution?: string
+  /** The rules back neither the match nor the difference. `caution` tells why. */
+  unsupported?: true
   /** The laboratory could not answer, so nothing may be concluded. */
   inconclusive?: string
 }

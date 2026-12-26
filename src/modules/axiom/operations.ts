@@ -3,6 +3,7 @@ import type { FailureLab } from './failure-lab/lab.js'
 import { draftFrom } from './inbox.js'
 import { operateMission } from './mission-operations.js'
 import { Refusal } from './missions/model.js'
+import { isProofOperation, operateProof } from './proof-operations.js'
 import type { Workspace } from './workspace.js'
 
 export interface Request {
@@ -135,6 +136,7 @@ const common = new Set(['sync', 'product-add'])
 
 function apply(request: Request, op: string) {
   const { desk, failures } = request.space.options
+  if (isProofOperation(op)) return desk && operateProof(desk, request.form)
   if (op.startsWith('mission-')) return desk && operateMission(desk, request.form)
   if (op.startsWith('failure-'))
     return failures && failureOperations.get(op)?.(failures, field(request.form, 'id'))

@@ -105,7 +105,7 @@ Um valor diferente do esperado nas duas rodadas reprova. Queda de conexão, prod
 
 A central de Investigações mostra o ciclo inteiro, da chegada do chamado à nota da versão. Ela existe só no Mercado Demo, um produto fictício. O Zoho, o Git, o laboratório e o portal de versões são simulados neste computador. Nada é enviado para fora no modo padrão.
 
-1. Inicie o painel sem AXIOM_PROFILE. Escolha Investigações no menu da Clínica Demo, ou Mercado Demo no seletor de produto.
+1. Inicie o painel sem AXIOM_PROFILE. Escolha Mercado Demo no seletor de produto e abra Configurações para receber os chamados simulados.
 2. Receba o chamado #4521. Na página dele, o esforço Leve já vem marcado. Escolha Investigar. Você pode sair da página ou fechar a aba.
 3. Acompanhe por Execução, Impacto, Plano de testes, Evidências e Atividade técnica. O plano começa com cinco cenários e ganha o sexto quando a leitura do Git mostra uma nova tentativa de estorno.
 4. Responda à dúvida do prazo, se quiser. Sem resposta, só o cenário do prazo fica inconclusivo.
@@ -118,8 +118,8 @@ Para repetir, receba o chamado outra vez. O laboratório volta para a 4.18.2 e o
 | --- | --- | --- |
 | Leve | 1 executor | 20 minutos |
 | Moderado | Executor e revisor em sessão separada | 35 minutos |
-| Alto | Coordenação, 2 executores e revisor | 50 minutos |
-| Máximo | Coordenação, 3 executores e revisor | 80 minutos |
+| Pesado | Coordenação, 2 executores e revisor | 50 minutos |
+| Máximo (histórico) | Coordenação, 3 executores e revisor | 80 minutos |
 
 O esforço não aumenta permissões. Uma investigação Leve pode receber uma revisão sem perder as provas. Os executores dividem os cenários e rodam um por vez na mesma base.
 
@@ -143,7 +143,7 @@ $env:AXIOM_REAL_MISSIONS = '1'
 npm run axiom
 ```
 
-Cada investigação envia ao provedor o chamado sintético, as regras, as orientações e as observações do laboratório. Isso consome cota ou gera custo. Não escreva dados reais na orientação. O teto por investigação é de 2 dólares no Leve, 4 no Moderado, 7 no Alto e 10 no Máximo. Para usar um só teto em todos, defina `AXIOM_MISSION_MAX_USD` entre 0.1 e 20. O valor gasto é a estimativa do próprio cliente.
+Cada investigação envia ao provedor o chamado sintético, as regras, as orientações e as observações do laboratório. Isso consome cota ou gera custo. Não escreva dados reais na orientação. O teto por investigação é de 2 dólares no Leve, 4 no Moderado, 7 no Pesado e 10 no Máximo (esforço de versões anteriores). Para usar um só teto em todos, defina `AXIOM_MISSION_MAX_USD` entre 0.1 e 20. O valor gasto é a estimativa do próprio cliente.
 
 | Etapa | Quem responde | O que é executado |
 | --- | --- | --- |
@@ -155,6 +155,22 @@ Cada investigação envia ao provedor o chamado sintético, as regras, as orient
 O valor observado sempre vem dos registros do laboratório. Um agente pode deixar um resultado sem conclusão, mas não aprova nem reprova. Regra com fontes divergentes não sustenta resultado esperado, então neste modo não há pergunta sobre o prazo.
 
 A resposta de cada agente fica guardada por inteiro, mesmo quando o motor a recusa. Uma resposta recusada pode ser corrigida uma vez. Se o agente falhar ou o teto acabar, a investigação termina sem conclusão e mantém as provas. A simulação nunca entra no lugar dele. O motivo do desenho está na [decisão](arquitetura/decisoes/2026-12-25-investigacoes-reais.md).
+
+## Conferir as evidências de um chamado
+
+No Mercado Demo, defina `$env:AXIOM_PROOFS = '1'` antes de iniciar o painel. É possível usar o roteiro de demonstração ou as duas autorizações para agentes reais acima. Use uma pasta própria em `AXIOM_HOME` e somente dados fictícios. O navegador Chromium precisa estar instalado para as imagens e o vídeo. Confira em **Configurações** o que será guardado, por quanto tempo e o espaço disponível.
+
+1. Abra um chamado e clique em **Investigar**. Na análise de impacto, confira o que motivou a investigação. Para consultar também diferenças de código e documentação, forneça o caminho absoluto de um perfil autorizado em `AXIOM_IMPACT_PROFILE`. O exemplo compara dois commits locais de um repositório sintético. Essa análise sugere riscos e aponta as fontes que faltaram.
+2. Em **Evidências**, abra um caso. Compare esperado e obtido e siga os passos até a resposta da API e o estado da venda. Confira a rodada selecionada. Uma reprodução usa novos dados. Para documentar o primeiro evento, escolha a execução original. O vídeo mostra a página do laboratório e indica quais ações foram executadas ou recuperadas.
+3. Leia os limites junto com a conclusão. Por exemplo, dois pedidos de estorno e uma única baixa no saldo da venda não demonstram dois créditos no cartão do cliente.
+4. Em **Revisar entrega**, confira o texto, escolha os anexos e baixe o material necessário. O texto revisado e as anotações ficam separados da execução. Guarde a cópia baixada em um local apropriado. A expiração no painel não alcança essa cópia.
+5. Quando houver uma correção, confira a versão e o reteste. As propostas de regressão e de atualização da Biblioteca dependem de revisão. O envio do relato ao simulador e a aprovação da nota de versão continuam em ações próprias.
+
+
+Os guias de [uso no painel](axiom-provas-painel.md), [impacto](axiom-provas-impacto.md) e [conclusão](axiom-provas-conclusao.md) detalham o que o agente recebe e o que o laboratório comprova. Consulte também [gravação](axiom-provas-captura.md), [armazenamento e recuperação](axiom-provas-nucleo.md) e [relatórios e propostas](axiom-provas-entregas.md).
+
+A autorização de gasto acompanha a tentativa e o esforço. Se o painel reiniciar com um limite menor, o menor valor prevalece. Um limite maior não aumenta uma autorização anterior. A elevação de Leve para Moderado exige a escolha de um revisor compatível e registra o novo limite. Em registros antigos sem esse valor, a retomada usa só o que o histórico de chamadas comprova. Pode ser preciso abrir outra tentativa.
+
 
 ## Perfil de um produto por arquivo
 
