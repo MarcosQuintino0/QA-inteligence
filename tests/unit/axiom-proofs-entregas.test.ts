@@ -67,6 +67,20 @@ test('the draft tells the failure, the coverage and what was not proved', async 
   ])
 })
 
+test('downloading the automatic draft never freezes it as an edit', async (t) => {
+  const { missions, id } = await delivered(t)
+  const first = delivery(missions, id)
+  const selected = first.attachments.filter((item) => item.selected).map((item) => item.id)
+  assert.ok(selected.length > 0)
+  const input = { text: first.text.replaceAll('\n', '\r\n'), digest: first.digest }
+  const same = saveDelivery(missions, id, { ...input, attachments: selected.reverse() })
+  assert.equal(same.edited, false)
+  assert.equal(same.digest, first.digest)
+  const fewer = saveDelivery(missions, id, { ...input, attachments: selected.slice(1) })
+  assert.equal(fewer.edited, true)
+  assert.notEqual(fewer.digest, first.digest)
+})
+
 test('an edited text and its files survive a restart and can be undone', async (t) => {
   const { missions, id, open } = await delivered(t)
   const first = delivery(missions, id)

@@ -217,12 +217,15 @@ function counterpart(proofs: Proof[], spec: CaseSpec, other: AttemptView, isOrig
   return undefined
 }
 
+function retestOf({ desk }: MissionProps, attempt: AttemptView) {
+  return attempt.kind === 'retest'
+    ? attempt
+    : desk.ticket(attempt.ticket)?.attempts.find((item) => item.origin === attempt.id)
+}
+
 /** The same test in the attempt that failed and in the retest, when both were recorded. */
 function pairOf(props: MissionProps, attempt: AttemptView, proof: Proof): Pair | undefined {
-  const retest =
-    attempt.kind === 'retest'
-      ? attempt
-      : props.desk.ticket(attempt.ticket)?.attempts.find((item) => item.origin === attempt.id)
+  const retest = retestOf(props, attempt)
   if (!retest || proof.state !== 'complete') return
   const isRetest = attempt === retest
   const elsewhere = isRetest ? props.desk.attempt(retest.origin) : props.desk.attempt(retest.id)

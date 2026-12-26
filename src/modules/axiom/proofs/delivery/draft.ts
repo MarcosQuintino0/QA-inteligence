@@ -132,6 +132,13 @@ export function sameDigest(current: string, given: string): void {
     throw new Refusal('O conteúdo mudou desde a sua leitura. Confira a página e tente de novo.')
 }
 
+/** Downloading the suggested selection must not turn it into a manual revision. */
+function automatic(view: DeliveryView, text: string, ids: string[]): boolean {
+  if (view.edited || text !== view.text.trim()) return false
+  const selected = new Set(ids)
+  return view.attachments.every((item) => item.selected === selected.has(item.id))
+}
+
 /** Keep the text and the selection. An attachment of another attempt is refused. */
 export function keepDraft(
   desk: DeliveryDesk,
@@ -147,6 +154,7 @@ export function keepDraft(
   const known = new Set(view.attachments.filter((item) => item.available).map((item) => item.id))
   if (input.attachments.some((id) => !known.has(id)))
     throw new Refusal('Um dos anexos não está disponível nesta investigação.')
+  if (automatic(view, text, input.attachments)) return
   const saved: Saved = {
     text: protect(text),
     attachments: [...new Set(input.attachments)],
