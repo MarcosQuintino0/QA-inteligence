@@ -88,14 +88,15 @@ const valueOf = (reading: string) => reading.slice(label(reading).length + 2)
 
 /** Both sides of a comparison. When one has to be hidden, the other could reveal it. */
 function sides(expected: string, observed: string, max: number): string {
-  const isPrivate = (text: string) => publicText(text) !== text.slice(0, 1000)
-  if (isPrivate(expected) || isPrivate(observed))
-    return 'Esperado e observado ocultos pela proteção de dados.'
   return `Esperado: ${line(expected, max)}. Observado: ${line(observed, max)}.`
 }
 
 /** Tell each check that differed apart from the ones that matched. */
 function comparisonText({ expected, observed }: Evidence, checks: number): string[] {
+  // A search entry can contain the same colon as a label. Protect the whole reading first.
+  const isPrivate = (text: string) => publicText(text) !== text.slice(0, 1000)
+  if (isPrivate(expected) || isPrivate(observed))
+    return ['Esperado e observado ocultos pela proteção de dados.']
   const wanted = expected.split('; ')
   const found = observed.split('; ')
   // A text of the test may have the separator. Then the two sides are shown whole.
@@ -156,7 +157,7 @@ function casesText(ports: Ports, attempt: Attempt, items: FailedCase[], room: nu
     const reserved = omittedRoom(omitted.length + ordered.length - index - 1)
     const { rule, id } = item.spec
     const heading =
-      rule === current ? [] : ['', `Regra testada. ${ruleText(ports, attempt, item.spec)}`]
+      rule === current ? [] : ['', `Regra citada. ${ruleText(ports, attempt, item.spec)}`]
     const text = [true, false]
       .map((withSteps) => [...heading, '', ...caseText(item, withSteps)].join('\n'))
       .find((option) => option.length + reserved < left)

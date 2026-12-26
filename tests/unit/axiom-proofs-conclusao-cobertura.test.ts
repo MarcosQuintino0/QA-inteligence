@@ -73,6 +73,13 @@ const interior = program([], period('01', '09'))
 /** Cases that touch the subject of a rule without showing what it says. */
 const shallow: [string, string, string, CaseProgram, RegExp][] = [
   ['a search with the same letters', '4527', 'BUS-002', identical, /busca em minúsculas.*maiúsc/],
+  [
+    'a literal match after a case variant',
+    '4527',
+    'BUS-002',
+    program([noted('Loja loja LOJA')], search('loja'), search('LOJA')),
+    /busca em minúsculas.*maiúsc/,
+  ],
   ['the same search for the criterion', '4527', 'aceite-1', identical, /aceite-1 pede/],
   ['a rule that leaves the criterion out', '4527', 'BUS-001', identical, /aceite-1 pede/],
   ['a date inside of the period', '4522', 'REL-010', interior, /data inicial.*data final/],

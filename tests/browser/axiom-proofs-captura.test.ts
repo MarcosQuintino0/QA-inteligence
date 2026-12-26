@@ -274,7 +274,7 @@ test('the page cannot reach any other address, and an abort closes the browser',
 })
 
 test('a protected query cannot borrow the later search recording', async (context) => {
-  const { capture, sell } = await openCapture(context, { video: false })
+  const { capture, sell } = await openCapture(context, { video: true })
   await sell()
   capture.reader.search('senha: melancia')
   capture.reader.search('sem correspondência')
@@ -282,6 +282,8 @@ test('a protected query cannot borrow the later search recording', async (contex
   const queries = report.steps.filter((item) => item.kind === 'search')
   assert.equal(queries.length, 2)
   assert.equal(queries[0]?.shown, false)
+  assert.equal(queries[0]?.videoMs, undefined)
+  assert.equal(typeof queries[1]?.videoMs, 'number')
   assert.equal(queries[0]?.exchanges.length, 0)
   assert.equal(queries[1]?.shown, true)
   assert.deepEqual(queries[1]?.exchanges.at(-1)?.request, { busca: 'sem correspondência' })

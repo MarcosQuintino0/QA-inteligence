@@ -1,7 +1,8 @@
-import { missingFor } from './agent-reference.js'
 import { reproducedDifference, reviewCasesOf } from './agent-cases.js'
+import { missingFor } from './agent-reference.js'
 import { turnsOf } from './agent-store.js'
 import type { CaseView } from './model.js'
+import { pendingFindings } from './pending-findings.js'
 import { type Attempt, findAttempt, isLive } from './store-attempts.js'
 import { readImpact } from './store-decode.js'
 import { adviceOf, casesOf, guidanceOf, plansOf, tamperedCases } from './store-records.js'
@@ -19,7 +20,7 @@ function caseLimits(ports: Ports, attempt: Attempt): string[] {
   const skipped = casesOf(ports.store, origin.id)
     .filter((row) => row.status !== 'passed' && row.status !== 'failed')
     .map((row) => `${row.caseId} não foi retestado: sem conclusão na investigação de origem.`)
-  return [...own, ...skipped]
+  return [...own, ...skipped, ...pendingFindings(ports.store, attempt)]
 }
 
 /** A difference without the support of a rule is told, but it is not called a defect. */

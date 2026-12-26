@@ -65,6 +65,10 @@ const openingOf = ({ caseId, purpose }: CaptureOptions): Caption =>
       }
     : { text: `Início do teste ${caseId} no sistema de vendas` }
 
+function previousSale(operation: LabOperation | undefined) {
+  return operation && operation.kind !== 'create-sale' ? operation.sale : undefined
+}
+
 class Capture implements CaptureSession {
   readonly reader: LabReader
   private readonly readings: ReadonlyMap<string, Reading>
@@ -135,7 +139,7 @@ class Capture implements CaptureSession {
     const batch = new Batch(operations, async () => this.own(await send()))
     const [first] = operations
     const step = this.step(first?.kind ?? 'review', labelOf(operations))
-    const known = first && first.kind !== 'create-sale' ? first.sale : undefined
+    const known = previousSale(first)
     this.fill(step, 'before', known)
     if (hidesText(operations)) this.gaps.add('Um texto do teste foi ocultado na gravação.')
     if (known !== undefined && !this.sales.has(known))
@@ -202,6 +206,7 @@ class Capture implements CaptureSession {
     if (hidesQuery(query)) {
       // Reserve this reading's position so a later search cannot take its place in the evidence.
       const hidden = this.step(query.kind, 'Consulta ocultada para proteger os dados')
+      delete hidden.videoMs
       this.end(hidden)
       this.gaps.add('Uma busca do teste foi ocultada na gravação.')
       return

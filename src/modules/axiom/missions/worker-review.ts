@@ -1,5 +1,6 @@
 import { lowerCases, unsupportedCases, unverifiedCases } from './agent-support.js'
 import type { Outcome, ReviewState } from './model.js'
+import { pendingFindings } from './pending-findings.js'
 import { draftPublications } from './publications.js'
 import { type Attempt, loadAttempt, patchAttempt } from './store-attempts.js'
 import { adviceOf, type CaseRow, casesOf, saveCase } from './store-records.js'
@@ -101,7 +102,9 @@ export function verdictStep(ports: Ports, attempt: Attempt): Commit {
   return () => {
     requireSupport(ports, attempt)
     const found = outcomeOf(casesOf(ports.store, attempt.id))
-    const approved = allowsApproval(loadAttempt(ports.store, attempt.id))
+    const approved =
+      allowsApproval(loadAttempt(ports.store, attempt.id)) &&
+      pendingFindings(ports.store, attempt).length === 0
     const outcome = found === 'passed' && !approved ? 'unknown' : found
     advance(ports, attempt.id, 'verdict')
     finish(ports, loadAttempt(ports.store, attempt.id), {

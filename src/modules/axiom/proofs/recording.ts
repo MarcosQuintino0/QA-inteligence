@@ -250,7 +250,7 @@ export function joinPage(
       if (!page) return step
       const exchanges = settings.apiLog ? page.exchanges.map(exchangeOf) : []
       const { videoMs } = page
-      const inVideo = settings.video && videoMs !== undefined
+      const inVideo = settings.video && page.shown && videoMs !== undefined
       return { ...step, shown: page.shown, exchanges, ...(inVideo && { videoMs }) }
     }),
     media,

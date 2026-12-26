@@ -165,6 +165,8 @@ const registered = (word: string, name: string): Condition => ({
 /** Letters of the note that the search wrote in the other case, by what the note has. */
 function searchedInOtherCase({ check, state }: Shown, noteHas: 'upper' | 'lower'): boolean {
   if (check.check !== 'found-by-search' || !check.expected) return false
+  // A case-sensitive implementation can still find a later exact occurrence or a sale ID.
+  if (state.note.includes(check.text) || /^v-?\d*$/i.test(check.text)) return false
   const start = folded(state.note).indexOf(folded(check.text))
   if (start < 0) return false
   return [...check.text].some((letter, index) => {

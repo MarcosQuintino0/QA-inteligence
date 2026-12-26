@@ -39,7 +39,7 @@ test('the report tells the rule, the data and the steps that reproduce the failu
   const { text, attempt } = await reported(t, [single, double])
   const number = attempt.cases[1]?.results[0]?.evidence.subject.replace('Venda ', '') ?? ''
   assert.match(number, /^V-\d+$/)
-  assert.match(text, /Regra testada\. Regra FIN-018: .+/)
+  assert.match(text, /Regra citada\. Regra FIN-018: .+/)
   assert.ok(text.includes('1. Criar venda1: R$ 150, 1 parcela, data 2026-12-20.'))
   assert.ok(text.includes('2. Enviar 2 pedidos de cancelamento de venda1 ao mesmo tempo.'))
   assert.ok(text.includes(`venda1 é ${number}.`))
@@ -83,7 +83,7 @@ test('a failure found by the reviewer is a finding and not a limit', async (t) =
   assert.match(text, /2 cenários terminaram/)
   assert.doesNotMatch(text, /- RV-01, caso do revisor, falhou/)
   // Both cases check the same rule, which is written once.
-  assert.equal(text.split('Regra testada.').length, 2)
+  assert.equal(text.split('Regra citada.').length, 2)
   assert.match(text, /Revisão: confirmada por um revisor/)
   assert.ok(report.attachments.every((name) => name.startsWith('CT-02 ')))
 })
@@ -104,6 +104,42 @@ test('no notice about refunds appears when no case reads them', async (t) => {
   assert.ok(text.includes('2. Salvar na observação de venda1: "Loja Sul"'))
   assert.match(text, /encontrada pela busca "loja sul"\. Esperado: sim\. Observado: não\./)
   assert.doesNotMatch(text, /Pedidos de estorno|crédito em dobro/)
+})
+
+test('a secret inside the label of a failed check stays hidden on both sides', async (t) => {
+  const { text } = await reported(t, [
+    {
+      ...single,
+      steps: [create, { action: 'edit-note', sale, note: 'SENHA: Azul Claro' }],
+      checks: [{ check: 'found-by-search', sale, text: 'senha: azul claro', expected: true }],
+    },
+  ])
+  assert.doesNotMatch(text, /azul|claro|senha/i)
+  assert.match(text, /Esperado e observado ocultos/)
+})
+
+test('the same reviewer number does not close a different failure', async (t) => {
+  const search: AgentCase = {
+    ...single,
+    steps: [create, { action: 'edit-note', sale, note: 'Loja Sul' }],
+    checks: [{ check: 'found-by-search', sale, text: 'loja sul', expected: true }],
+  }
+  let first = true
+  const { missions, report, attempt } = await reported(t, [single, double], {
+    effort: 'moderate',
+    challenge: () => answer(first ? search : single),
+  })
+  assert.equal(attempt.reviewCases?.[0]?.status, 'failed')
+  missions.approve(report.id, report.digest, false)
+  missions.install(attempt.id)
+  first = false
+  const next = missions.retest(attempt.id, 2)
+  await missions.idle()
+  const retest = view(missions, next)
+  assert.equal(retest.reviewCases?.[0]?.status, 'passed')
+  assert.equal(retest.outcome, 'unknown')
+  assert.match(retest.limits.join(' '), /RV-01 da investigação original/)
+  assert.equal(missions.publication(next, 'note'), undefined)
 })
 
 test('private data of the inputs, titles and checks never reaches the report', async (t) => {

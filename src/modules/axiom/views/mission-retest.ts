@@ -42,7 +42,11 @@ function correction(retest: AttemptView, targets: CaseView[], expected: number) 
     targets.length === expected &&
     targets.every((item) => item.status === 'passed')
   )
-    return banner('pass', 'Correção verificada', 'Os cenários que falharam agora passaram.')
+    return banner(
+      'pass',
+      'Correção verificada',
+      'Os cenários que falharam no plano original passaram no reteste.',
+    )
   return banner(
     'warn',
     'Sem conclusão sobre a correção',

@@ -55,10 +55,13 @@ function concluded(results: CaseResult[], objection: string | undefined) {
     unsupported ? (last.caution ?? '') : undefined,
   )
   if (reason !== '' && (status === 'passed' || status === 'failed')) {
-    const lowered = unsupported || status === 'passed'
-    return { status: lowered ? ('unknown' as const) : status, note: reason }
+    return { status: lowerReview(status, unsupported), note: reason }
   }
   return { status, note: status === 'unknown' ? (last?.inconclusive ?? 'Não se repetiu.') : '' }
+}
+
+function lowerReview(status: 'passed' | 'failed', unsupported: boolean) {
+  return unsupported || status === 'passed' ? ('unknown' as const) : status
 }
 
 function reviewReason(objection: string | undefined, failed: boolean, caution: string | undefined) {
