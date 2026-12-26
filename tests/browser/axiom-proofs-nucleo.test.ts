@@ -7,7 +7,6 @@ import { beginCapture } from '../../src/modules/axiom/proofs/capture.js'
 import { defaultSettings, type Proof } from '../../src/modules/axiom/proofs/model.js'
 import type { BeginCapture } from '../../src/modules/axiom/proofs/recorder.js'
 import { completeOf, investigate, openProofs } from '../support/axiom-proofs.js'
-import { until } from '../support/missions.js'
 
 /** The real page, with shorter reading pauses. */
 const quick: BeginCapture = (options) => beginCapture({ ...options, pace: 0.05 })
@@ -40,24 +39,29 @@ test('the engine keeps the video and screens of a failure and of its repetition'
   assert.deepEqual(readdirSync(join(folder, 'proofs', 'staging')), [])
 })
 
-test('closing the panel stops the filming, and a restart sends nothing twice', async (t) => {
-  // With the normal pauses the recording would take much longer than the limit below.
-  const { desk, sent, start, folder } = openProofs(t, beginCapture)
-  const id = investigate(desk, '4527')
-  await until(() => sent.length > 0)
-  const asked = Date.now()
-  await desk.close()
-  assert.ok(Date.now() - asked < 10_000)
+test(
+  'closing the panel stops the filming, and a restart sends nothing twice',
+  { timeout: 60_000 },
+  async (t) => {
+    // With the normal pauses the recording would take much longer than the limit below.
+    const { desk, sent, start, folder, started } = openProofs(t, beginCapture)
+    const id = investigate(desk, '4527')
+    await started
+    assert.equal(sent.length, 1)
+    const asked = Date.now()
+    await desk.close()
+    assert.ok(Date.now() - asked < 10_000)
 
-  const again = start()
-  again.desk.proofs?.configure({ ...defaultSettings, images: false, video: false, apiLog: false })
-  await again.desk.idle()
-  assert.equal(again.desk.attempt(id)?.outcome, 'failed')
-  const keys = [...sent, ...again.sent].map((operation) => operation.key)
-  assert.equal(new Set(keys).size, keys.length)
-  assert.equal(keys.length, 6)
-  assert.deepEqual(readdirSync(join(folder, 'proofs', 'staging')), [])
-})
+    const again = start()
+    again.desk.proofs?.configure({ ...defaultSettings, images: false, video: false, apiLog: false })
+    await again.desk.idle()
+    assert.equal(again.desk.attempt(id)?.outcome, 'failed')
+    const keys = [...sent, ...again.sent].map((operation) => operation.key)
+    assert.equal(new Set(keys).size, keys.length)
+    assert.equal(keys.length, 6)
+    assert.deepEqual(readdirSync(join(folder, 'proofs', 'staging')), [])
+  },
+)
 
 test('a recovered action is shown by the page and not sent again', async (t) => {
   const { desk, sent } = openProofs(t, quick)

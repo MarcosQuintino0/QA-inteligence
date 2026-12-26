@@ -66,6 +66,8 @@ A repetição é feita pelo motor e não gera outra chamada de IA. O teto de cus
 
 ## Limites
 
+Se apenas o revisor encontra uma diferença e nenhum caso do plano comprova uma falha, a investigação fica inconclusiva. O achado fica disponível para análise, sem relato automático ou reteste da versão por esse caminho.
+
 - A repetição do achado comprova só os mesmos passos e valores. Ela não procura variações da falha.
 - O executor não interpreta o caso herdado do revisor, porque só lê os casos que escreveu. Quem lê o resultado é o revisor, que também escreveu esse caso.
 - Se o teto de custo, o tempo ou uma interrupção encerrar o reteste antes, o achado continua em aberto.

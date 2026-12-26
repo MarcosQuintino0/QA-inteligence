@@ -16,6 +16,7 @@ import type { BeginCapture } from '../../src/modules/axiom/proofs/recorder.js'
 function countedLab(folder: string) {
   const lab = openLaboratory(folder, { latency: 5 })
   const sent: LabOperation[] = []
+  const first = Promise.withResolvers<void>()
   const counted: Laboratory = {
     installation: (base) => lab.installation(base),
     install: (base, version) => lab.install(base, version),
@@ -24,10 +25,11 @@ function countedLab(folder: string) {
     close: () => lab.close(),
     execute(base, operation) {
       sent.push(operation)
+      first.resolve()
       return lab.execute(base, operation)
     },
   }
-  return { lab: counted, sent }
+  return { lab: counted, sent, started: first.promise }
 }
 
 /** The missions of Mercado Demo with its real laboratory and a vault. */
@@ -35,14 +37,14 @@ export function openProofs(t: TestContext, capture?: BeginCapture) {
   const folder = mkdtempSync(join(tmpdir(), 'axiom-proofs-'))
   const opened: Missions[] = []
   const start = () => {
-    const { lab, sent } = countedLab(folder)
+    const { lab, sent, started } = countedLab(folder)
     const desk = new Missions({
       ...{ folder, catalog, laboratory: lab, destination: openDestination(folder) },
       ...{ allowAssistant: false, delay: 0 },
       proofs: { product: 'mercado-demo', capture },
     })
     opened.push(desk)
-    return { desk, lab, sent }
+    return { desk, lab, sent, started }
   }
   t.after(async () => {
     for (const desk of opened) await desk.close()

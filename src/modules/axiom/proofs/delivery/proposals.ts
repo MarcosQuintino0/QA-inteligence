@@ -12,6 +12,7 @@ import {
   type GatheredCase,
   type Material,
   needMaterial,
+  sameTest,
   shownExecution,
   supporting,
   vaultOf,
@@ -38,11 +39,13 @@ function ruleOf(desk: DeliveryDesk, material: Material, item: GatheredCase): Rul
 const eligible = (desk: DeliveryDesk, material: Material, item: GatheredCase) =>
   confirmed(material, item) && backed(item) && ruleOf(desk, material, item)?.state !== 'divergent'
 
+/** Where the test must fail and pass. A retest numbers the findings of the reviewer again. */
 function versionsOf(
   desk: DeliveryDesk,
-  { attempt }: Material,
+  material: Material,
   item: GatheredCase,
 ): Regression['versions'] {
+  const { attempt } = material
   if (item.status === 'failed') {
     const { fixedVersion } = desk.catalog
     const fails = { version: attempt.version, wanted: 'failed' } as const
@@ -51,10 +54,9 @@ function versionsOf(
       : [fails, { version: fixedVersion, wanted: 'passed' }]
   }
   const passes = { version: attempt.version, wanted: 'passed' } as const
-  const origin = desk.attempt(attempt.origin)
-  const before = origin?.cases.find((entry) => entry.spec.id === item.view.spec.id)
-  return origin && before?.status === 'failed'
-    ? [{ version: origin.version, wanted: 'failed' }, passes]
+  const origin = originOf(desk, material)?.material
+  return origin?.cases.some((before) => before.status === 'failed' && sameTest(before, item))
+    ? [{ version: origin.attempt.version, wanted: 'failed' }, passes]
     : [passes]
 }
 
@@ -140,9 +142,22 @@ function uncorrected(runs: StoredProposal['runs']): string[] {
   ]
 }
 
+/** Versions where the defect was seen and the test did not run, as in an older proposal. */
+function untested(wanted: Regression['versions'], runs: StoredProposal['runs']): string[] {
+  return wanted
+    .filter((entry) => entry.wanted === 'failed')
+    .filter(
+      ({ version }) => !runs.some((run) => run.version === version && run.wanted === 'failed'),
+    )
+    .map(
+      ({ version }) =>
+        `O teste ainda não foi executado na versão ${version}, onde a falha foi vista. Execute de novo.`,
+    )
+}
+
 /** Why a proposal may not be accepted now. */
 function blockersOf(desk: DeliveryDesk, entry: StoredProposal): string[] {
-  const { problem } = sustained(desk, entry)
+  const { problem, material, item } = sustained(desk, entry)
   if (problem !== undefined) return [problem]
   if (entry.kind === 'library') return []
   if (entry.runs.length === 0) return ['Execute o teste antes de aceitar.']
@@ -152,7 +167,8 @@ function blockersOf(desk: DeliveryDesk, entry: StoredProposal): string[] {
       const wanted = run.wanted === 'failed' ? 'detectar a falha' : 'passar'
       return `Na versão ${run.version} o teste deveria ${wanted}, mas ${seen[run.status]}.`
     })
-  return [...wrong, ...uncorrected(entry.runs)]
+  const missing = untested(versionsOf(desk, material, item), entry.runs)
+  return [...wrong, ...uncorrected(entry.runs), ...missing]
 }
 
 const complete = (desk: DeliveryDesk, entry: StoredProposal): Proposal => ({

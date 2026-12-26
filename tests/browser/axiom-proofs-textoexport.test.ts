@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inflateSync } from 'node:zlib'
 
+import type { Missions } from '../../src/modules/axiom/missions/engine.js'
 import {
-  type DeliveryDesk,
   exportDelivery,
   resetDelivery,
   saveDelivery,
@@ -67,7 +67,7 @@ function pdfText(pdf: Buffer): string {
 }
 
 /** Every exported file as text, without spaces. */
-async function filesOf(desk: DeliveryDesk, id: string) {
+async function filesOf(desk: Missions, id: string) {
   const { digest } = delivery(desk, id)
   const body = async (format: 'summary' | 'pdf' | 'word' | 'zip') =>
     (await exportDelivery(desk, id, format, digest)).body

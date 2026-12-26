@@ -3,8 +3,9 @@ import { blank, code, esc, href, v2Form, v2Link } from '../design/components.js'
 import { type Change, changes, exchange, film, moments, stage } from '../design/proof.js'
 import { block } from '../design/v2-detail.js'
 import { when } from '../format.js'
-import type { AttemptView, CaseView } from '../missions/model.js'
+import type { AttemptView, CaseSpec, CaseView } from '../missions/model.js'
 import { money } from '../missions/money.js'
+import { sameTest } from '../missions/pending-findings.js'
 import type { Proof, ProofMedia, ProofStep, SaleState } from '../proofs/model.js'
 import { stepFacts } from '../proofs/steps.js'
 import { baseName, type MissionProps } from './mission-shared.js'
@@ -190,20 +191,46 @@ interface Pair {
   retest: string
 }
 
-/** The same case in the attempt that failed and in the retest, when both were recorded. */
+/** Cases of the catalog have no program, so only their ID tells one from another. */
+const repeats = (left: CaseSpec, right: CaseSpec) =>
+  sameTest(left, right) && (left.program !== undefined || left.id === right.id)
+
+/**
+ * The execution of the same test in the other attempt. The number of a case is not enough: a
+ * finding of the reviewer enters the plan of the retest with another one. In the origin, the
+ * failure comes first, because it is what the retest repeats.
+ */
+function counterpart(proofs: Proof[], spec: CaseSpec, other: AttemptView, isOrigin: boolean) {
+  const cases = everyCase(other).filter((item) => repeats(item.spec, spec))
+  const planned = cases.filter((item) => item.spec.id === spec.id && other.cases.includes(item))
+  const failed = isOrigin ? cases.filter((item) => item.status === 'failed') : []
+  const first = failed.filter((item) => planned.includes(item))
+  for (const item of [...first, ...failed, ...planned, ...cases]) {
+    // The review of a planned case is another check. The own cases of the reviewer have only it.
+    const role = other.cases.includes(item) ? 'executor' : 'reviewer'
+    const own = proofs.filter(
+      (proof) => proof.caseId === item.spec.id && proof.state === 'complete' && proof.role === role,
+    )
+    const found = own.findLast((proof) => proof.status === 'failed') ?? own.at(-1)
+    if (found) return found
+  }
+  return undefined
+}
+
+/** The same test in the attempt that failed and in the retest, when both were recorded. */
 function pairOf(props: MissionProps, attempt: AttemptView, proof: Proof): Pair | undefined {
   const retest =
     attempt.kind === 'retest'
       ? attempt
       : props.desk.ticket(attempt.ticket)?.attempts.find((item) => item.origin === attempt.id)
   if (!retest || proof.state !== 'complete') return
-  const elsewhere = attempt === retest ? retest.origin : retest.id
-  const same = (vaultOf(props)?.of(elsewhere) ?? []).filter(
-    (item) => item.caseId === proof.caseId && item.state === 'complete' && item.role === 'executor',
-  )
-  const other = same.findLast((item) => item.status === 'failed') ?? same.at(-1)
+  const isRetest = attempt === retest
+  const elsewhere = isRetest ? props.desk.attempt(retest.origin) : props.desk.attempt(retest.id)
+  const spec = everyCase(attempt).find((item) => item.spec.id === proof.caseId)?.spec
+  if (!elsewhere || !spec) return
+  const other = counterpart(vaultOf(props)?.of(elsewhere.id) ?? [], spec, elsewhere, isRetest)
   if (!other) return
-  return attempt === retest
+  return isRetest
     ? { before: other, after: proof, retest: retest.id }
     : { before: proof, after: other, retest: retest.id }
 }
@@ -231,6 +258,9 @@ function side(props: MissionProps, title: string, proof: Proof, here: Proof) {
 export function comparisonBlock(props: MissionProps, attempt: AttemptView, proof: Proof) {
   const pair = pairOf(props, attempt, proof)
   if (!pair) return ''
+  // Two numbers for the same test are told, so that the person does not see two tests.
+  const renamed = pair.before.caseId !== pair.after.caseId
+  const number = ({ caseId }: Proof) => (renamed ? ` · ${caseId}` : '')
   return block(
     {
       id: 'comparison',
@@ -242,7 +272,7 @@ export function comparisonBlock(props: MissionProps, attempt: AttemptView, proof
         kind: 'link',
       }),
     },
-    `<div class="v2-pair">${side(props, 'Antes', pair.before, proof)}${side(props, 'Reteste', pair.after, proof)}</div>`,
+    `<div class="v2-pair">${side(props, `Antes${number(pair.before)}`, pair.before, proof)}${side(props, `Reteste${number(pair.after)}`, pair.after, proof)}</div>`,
   )
 }
 
