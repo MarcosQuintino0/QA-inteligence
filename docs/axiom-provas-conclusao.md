@@ -51,7 +51,25 @@ Tocar no assunto da regra não basta. Buscar "Loja Sul" quando a observação di
 - Uma falha que só o revisor reproduziu, com apoio das regras, nunca é descartada por opinião. Ela continua como falha e impede a aprovação.
 - Se o caso do revisor falhou na comparação sem apoio das regras, ele fica sem conclusão. O texto diz "falhou na comparação, mas ficou sem conclusão" e traz o motivo. Não é defeito nem achado adicional. Mesmo assim, se nenhum caso do executor comprovou uma falha, a revisão fica divergente. A aprovação nunca sai.
 
+## O reteste repete o que o revisor achou
+
+Quando um caso do revisor (RV) comprova uma falha, o reteste repete esse mesmo caso na nova versão. O motor faz isso sozinho, sem depender de o revisor escrever o caso outra vez.
+
+- O caso entra no plano com o próximo número CT livre. O plano diz de onde ele veio, por exemplo "CT-08 repete RV-03 da investigação original".
+- A regra, os passos, os valores e a autoria continuam os originais. Os dados da investigação anterior não mudam.
+- Se o plano já tem um caso idêntico, nada é duplicado. O caso existente ganha a prioridade.
+- Primeiro roda o que falhou, com os achados do revisor. Depois roda o que passou.
+- Cada um desses casos roda duas vezes no laboratório e uma vez na revisão.
+- O achado só se encerra quando o mesmo teste passa. Um RV novo com o mesmo número não encerra o anterior, e a nota da versão continua bloqueada.
+
+A repetição é feita pelo motor e não gera outra chamada de IA. O teto de custo aceito não muda, mas a leitura do revisor recebe mais casos e pode custar um pouco mais.
+
 ## Limites
+
+- A repetição do achado comprova só os mesmos passos e valores. Ela não procura variações da falha.
+- O executor não interpreta o caso herdado do revisor, porque só lê os casos que escreveu. Quem lê o resultado é o revisor, que também escreveu esse caso.
+- Se o teto de custo, o tempo ou uma interrupção encerrar o reteste antes, o achado continua em aberto.
+- Um reteste iniciado antes desta mudança mantém o plano já gravado.
 
 - A referência cobre as ações e verificações do Mercado Demo. Outro produto precisa da sua própria referência.
 - Demonstrar uma condição não é cobrir todos os valores possíveis. A aprovação vale para o que foi testado.

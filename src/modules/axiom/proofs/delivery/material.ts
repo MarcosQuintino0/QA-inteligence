@@ -164,7 +164,11 @@ export function additionalFailures(material: Material, origin: Material | undefi
     .filter((item) =>
       item.extra
         ? !planned.some((other) => sameTest(item, other))
-        : before !== undefined && !before.some((other) => other.view.spec.id === item.view.spec.id),
+        : before !== undefined &&
+          // A retest repeats what only the reviewer had found, with a number of the plan.
+          !before.some(
+            (other) => other.view.spec.id === item.view.spec.id || sameTest(item, other),
+          ),
     )
     .map((item) => item.view.spec.id)
 }
@@ -184,6 +188,21 @@ export const backed = (item: GatheredCase): boolean =>
 /** Executions that support the status of the case. */
 export const supporting = ({ status, executions }: GatheredCase) =>
   executions.filter(({ result }) => result.status === status)
+
+/**
+ * The only execution that the report shows by default: its values, steps and pictures belong to
+ * the same records. It is the first one that supports the status, as in the report of the mission.
+ * Without a conclusion, it is the one that the note of the case talks about.
+ */
+export function shownExecution(item: GatheredCase): Execution | undefined {
+  const { note } = item.view
+  const told = item.executions.find(({ result: { evidence } }) => {
+    const reason = evidence.inconclusive ?? evidence.caution
+    return reason !== undefined && note.includes(reason)
+  })
+  const [first] = item.status === 'unknown' ? [told] : supporting(item)
+  return first ?? item.executions[0]
+}
 
 /**
  * Whether two or more executions, each one with its own data, reached the same conclusion and

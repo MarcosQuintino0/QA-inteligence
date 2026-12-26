@@ -132,7 +132,7 @@ test('a confirmed failure, its repetition, a finding and an open case are told a
   assert.deepEqual(standings(missions, id), expected)
   const view = delivery(missions, id)
   assert.equal(view.verdict, 'failed')
-  assert.match(view.headline, /^Falha confirmada em CT-02 \(/)
+  assert.match(view.headline, /^Falha confirmada em CT-02\. Objetivo do teste, não a falha: "/)
   assert.match(
     view.headline,
     /na versão 4\.18\.2, o resultado foi diferente do que as regras pedem/,
@@ -198,6 +198,18 @@ test('a retest tells an additional failure from a case without a base', async (t
     assert.equal(/RV-01, caso do revisor, ficou sem/.test(summary), standing === 'inconclusive')
     assert.notEqual(delivery(missions, retest).verdict, 'passed')
   }
+})
+
+test('a finding of the reviewer that fails again in the retest is not a new one', async (t) => {
+  const { missions, id } = await delivered(t, { challenge: () => answer(side) })
+  assert.equal(standings(missions, id)['RV-01'], 'additional')
+  const retest = await retested(missions, id)
+  const again = missions.attempt(retest)?.cases.find((item) => item.spec.title === side.title)
+  assert.equal(again?.status, 'failed')
+  assert.equal(standings(missions, retest)[again.spec.id], 'failure')
+  const summary = retestComparison(missions, retest)?.summary ?? ''
+  assert.match(summary, /A falha continua: RV-01/)
+  assert.doesNotMatch(summary, /Achado adicional/)
 })
 
 test('a failure with one check that the rules refuse is told, but never automated', async (t) => {

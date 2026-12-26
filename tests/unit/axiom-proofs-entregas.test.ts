@@ -14,6 +14,7 @@ import {
   saveDelivery,
 } from '../../src/modules/axiom/proofs/delivery.js'
 import { zipOf } from '../../src/modules/axiom/proofs/delivery/archive.js'
+import type { DeliveryDesk } from '../../src/modules/axiom/proofs/delivery/model.js'
 import { readZipped } from '../../src/modules/axiom/unzip.js'
 import { double, single } from '../support/agents.js'
 import { delivered, delivery, planted, retested } from '../support/axiom-deliveries.js'
@@ -49,9 +50,15 @@ test('the draft tells the failure, the coverage and what was not proved', async 
   const failed = view.cases.find((item) => item.id === 'CT-02')
   assert.match(failed?.result ?? '', /Falhou em \d de \d execuções/)
   assert.ok((failed?.steps.length ?? 0) >= 2)
-  // Every execution that failed is suggested, with its picture, video and records.
+  // Every execution that failed is suggested, with video and records. Only the one that the
+  // report describes has pictures, so that they never show the sale of another execution.
   const own = view.attachments.filter((item) => item.caseId === 'CT-02')
-  assert.ok(own.every((item) => item.selected && item.available))
+  assert.ok(own.every((item) => item.available))
+  for (const item of own)
+    assert.equal(
+      item.selected,
+      item.kind !== 'image' || item.label.includes('Executor 1, execução 1'),
+    )
   assert.deepEqual([...new Set(own.map((item) => item.kind))].sort(), [
     'image',
     'steps',
@@ -177,7 +184,22 @@ test('a retest with an open case, or without the same test, does not prove the c
     challenge: () => ({ summary: 'Casos do revisor.', cases: [reviews++ === 0 ? found : wrong] }),
   })
   const retest = await retested(missions, id)
-  const comparison = retestComparison(missions, retest)
+  // The retest repeats the finding of the reviewer. Both are compared, and the open case blocks.
+  const complete = retestComparison(missions, retest)
+  assert.equal(complete?.cases.find((item) => item.caseId === 'RV-01')?.verdict, 'fixed')
+  assert.match(complete.summary, /RV-01, caso do revisor, ficou sem conclusão/)
+  assert.equal(missions.publication(retest, 'note'), undefined)
+  // The same retest, as one that did not repeat that test.
+  const desk: DeliveryDesk = {
+    catalog: missions.catalog,
+    proofs: missions.proofs,
+    attempt: (wanted) => {
+      const view = missions.attempt(wanted)
+      if (view?.id !== retest) return view
+      return { ...view, cases: view.cases.filter((item) => item.spec.title !== found.title) }
+    },
+  }
+  const comparison = retestComparison(desk, retest)
   assert.equal(comparison?.comparable, false)
   assert.deepEqual(
     comparison.cases.map((item) => [item.caseId, item.verdict]),

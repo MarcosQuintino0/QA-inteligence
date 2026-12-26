@@ -6,7 +6,7 @@ import {
   type Execution,
   type GatheredCase,
   type Material,
-  supporting,
+  shownExecution,
   type Vault,
 } from './material.js'
 import type { DeliveryAttachment } from './model.js'
@@ -78,8 +78,8 @@ interface Place {
   /** Folder in the package. */
   folder: string
   title: string
-  /** Suggest every picture, or only the one that shows the result. */
-  pictures: 'all' | 'result'
+  /** Pictures suggested: only the execution that the report describes has any. */
+  pictures: 'all' | 'result' | 'none'
   suggested: boolean
 }
 
@@ -103,7 +103,9 @@ function mediaOf({ proof, folder, title, pictures, suggested }: Place): Attachme
       path: `${folder}/${name}-${String(number).padStart(2, '0')}.${extension}`,
       original: media.sha256,
       suggested:
-        suggested && (media.kind !== 'screenshot' || pictures === 'all' || media === result),
+        media.kind === 'screenshot'
+          ? pictures === 'all' || (pictures === 'result' && media === result)
+          : suggested,
       read: (vault) => readMedia(vault, proof.attempt, media),
     }
   })
@@ -136,26 +138,45 @@ function stepsOf(proof: Proof) {
   return proof.steps.map(({ exchanges: _exchanges, ...step }) => step)
 }
 
+/** Which execution a file belongs to, with the sale that it shows. */
+function titleOf(item: GatheredCase, { proof, result }: Execution): string {
+  // A difference that came back is only a failure when the case ends as one.
+  const again = item.status === 'failed' ? 'reprodução da falha' : 'repetição do teste'
+  const name = `${item.view.spec.id}, ${result.agent}, execução ${result.round}`
+  // The first colon of a label ends this title.
+  const subject = protect(result.evidence.subject).replaceAll(':', ',')
+  return [name + (proof?.reproduces ? ` (${again})` : ''), subject].filter(Boolean).join(', ')
+}
+
+/** Every picture of the failure that the report describes, and one of an approval. */
+function picturesOf({ status }: GatheredCase, shown: boolean): Place['pictures'] {
+  if (!shown || status === 'unknown') return 'none'
+  return status === 'failed' ? 'all' : 'result'
+}
+
 function executionFiles(item: GatheredCase, { proof, result }: Execution): Attachment[] {
   if (!proof || item.tampered) return []
   const role = result.role === 'reviewer' ? 'revisor' : 'executor'
-  // A difference that came back is only a failure when the case ends as one.
-  const again = item.status === 'failed' ? ' (reprodução da falha)' : ' (repetição do teste)'
+  const shown = shownExecution(item)?.result === result
   const place: Place = {
     proof,
     folder: `casos/${proof.caseId}/${role}-${result.round}`,
-    title: `${proof.caseId}, ${result.agent}, execução ${result.round}${proof.reproduces && again}`,
-    // The first failure is shown step by step. Repetitions and approvals show the result.
-    pictures: item.status === 'failed' && supporting(item)[0]?.result === result ? 'all' : 'result',
+    title: titleOf(item, { proof, result }),
+    pictures: picturesOf(item, shown),
     // Every repetition of a failure matters. One execution is enough to show that a case passed.
-    suggested: item.status === 'failed' || supporting(item).at(-1)?.result === result,
+    suggested: item.status === 'failed' || (item.status === 'passed' && shown),
   }
   const calls = proof.steps.flatMap((step) =>
     step.exchanges.map((exchange) => ({ passo: step.index, ...exchange })),
   )
   return [
     ...mediaOf(place),
-    written(place, 'steps', { preparacao: proof.preparation, passos: stepsOf(proof) }),
+    written(place, 'steps', {
+      execucao: `${result.agent}, execução ${result.round}`,
+      registro: result.evidence.subject,
+      preparacao: proof.preparation,
+      passos: stepsOf(proof),
+    }),
     ...(calls.length > 0 ? [written(place, 'api', calls)] : []),
   ]
 }

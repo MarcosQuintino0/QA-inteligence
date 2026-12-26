@@ -133,13 +133,101 @@ test('the same reviewer number does not close a different failure', async (t) =>
   missions.approve(report.id, report.digest, false)
   missions.install(attempt.id)
   first = false
+  const before = view(missions, attempt.id)
   const next = missions.retest(attempt.id, 2)
   await missions.idle()
   const retest = view(missions, next)
   assert.equal(retest.reviewCases?.[0]?.status, 'passed')
-  assert.equal(retest.outcome, 'unknown')
-  assert.match(retest.limits.join(' '), /RV-01 da investigação original/)
+  // The new RV-01 passed, but the first one was repeated as a case of the plan and still fails.
+  assert.deepEqual(
+    retest.cases.map(({ spec, status }) => [spec.id, spec.author, status]),
+    [
+      ['CT-02', 'Executor 1', 'passed'],
+      ['CT-03', 'Revisor', 'failed'],
+      ['CT-01', 'Executor 1', 'passed'],
+    ],
+  )
+  const carried = retest.cases[1]
+  assert.deepEqual(carried?.spec.program, attempt.reviewCases[0].spec.program)
+  assert.deepEqual(
+    carried?.results.map(({ role, status }) => [role, status]),
+    [
+      ['executor', 'failed'],
+      ['executor', 'failed'],
+      ['reviewer', 'failed'],
+    ],
+  )
+  // What was corrected is also repeated by the review, even beside a failure.
+  assert.equal(retest.cases[0]?.results.at(-1)?.role, 'reviewer')
+  assert.match(retest.plans[0]?.reason ?? '', /CT-03 repete RV-01 da investigação original/)
+  assert.equal(retest.outcome, 'failed')
+  assert.match(retest.limits.join(' '), /RV-01 da investigação original continua em aberto/)
   assert.equal(missions.publication(next, 'note'), undefined)
+  assert.deepEqual(view(missions, attempt.id), before)
+})
+
+/** Correct a reported failure and retest it. The reviewer then writes only a simple case. */
+async function corrected(t: TestContext, cases: AgentCase[], challenged: AgentCase[]) {
+  let first = true
+  const { missions, calls, report, attempt } = await reported(t, cases, {
+    effort: 'moderate',
+    challenge: () => answer(...(first ? challenged : [single])),
+  })
+  missions.approve(report.id, report.digest, false)
+  missions.install(attempt.id)
+  first = false
+  calls.length = 0
+  const next = missions.retest(attempt.id, 2)
+  await missions.idle()
+  const note = missions.publication(next, 'note')
+  return { calls, note, retest: view(missions, next) }
+}
+
+test('a finding of the reviewer that was corrected is closed by the same test', async (t) => {
+  const other: AgentCase = {
+    ...double,
+    priority: 'normal',
+    steps: [
+      { action: 'create-sale', sale, cents: 25_990, installments: 1, date: '2026-12-20' },
+      twice,
+    ],
+  }
+  // Three critical failures fill the usual review, which must still repeat the finding.
+  const cases = [double, noted('Um'), noted('Dois'), single]
+  const { calls, note, retest } = await corrected(t, cases, [double, other, other])
+  assert.deepEqual(
+    retest.cases.map((item) => [item.spec.id, item.status, item.results.length]),
+    [
+      ['CT-01', 'passed', 3],
+      ['CT-02', 'passed', 3],
+      ['CT-03', 'passed', 3],
+      ['CT-05', 'passed', 3],
+      ['CT-04', 'passed', 1],
+    ],
+  )
+  assert.match(
+    retest.plans[0]?.reason ?? '',
+    /CT-01 repete RV-01 .*CT-05 repete RV-02 .*CT-05 repete RV-03 /,
+  )
+  assert.equal(retest.review, 'confirmed')
+  assert.equal(retest.outcome, 'passed')
+  assert.doesNotMatch(retest.limits.join(' '), /continua em aberto/)
+  assert.ok(note)
+  // The engine repeats the finding. No other call to an agent is needed.
+  assert.deepEqual(
+    calls.map((call) => call.task),
+    ['assess', 'challenge', 'judge'],
+  )
+})
+
+test('an exact copy of a planned case adds nothing to the retest', async (t) => {
+  const { note, retest } = await corrected(t, [single, double], [double])
+  assert.deepEqual(
+    retest.cases.map((item) => item.spec.id),
+    ['CT-02', 'CT-01'],
+  )
+  assert.equal(retest.outcome, 'passed')
+  assert.ok(note)
 })
 
 test('private data of the inputs, titles and checks never reaches the report', async (t) => {

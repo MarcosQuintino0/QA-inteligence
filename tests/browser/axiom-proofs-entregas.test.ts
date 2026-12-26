@@ -137,11 +137,11 @@ test('the PDF of a real recording has the pictures that a person selected', asyn
   const images = first.attachments.filter((item) => item.kind === 'image' && item.available)
   const video = first.attachments.find((item) => item.kind === 'video' && item.available)
   assert.ok(images.length >= 2)
-  // The first failure is suggested step by step, and each repetition only with its result.
+  // The execution that the report describes is suggested step by step, and no other one.
   const suggested = (part: string) =>
     images.filter((item) => item.selected && item.label.includes(part)).length
-  assert.ok(suggested('execução 1:') > suggested('execução 2'))
-  assert.equal(suggested('execução 2'), 1)
+  assert.ok(suggested('Executor 1, execução 1,') >= 2)
+  assert.equal(suggested('Executor 1, execução 1,'), suggested('CT-01'))
   assert.ok(video && video.bytes > 1000)
   const chosen = [...images.slice(0, 2), video].map((item) => item.id)
   const { digest } = saveDelivery(missions, id, {

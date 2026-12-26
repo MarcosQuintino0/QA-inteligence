@@ -48,16 +48,23 @@ async function runOwn(ports: Ports, job: Job, attempt: Attempt, item: CaseView):
   }
 }
 
-/** Every failure, or else up to three approved cases, with the critical ones first. */
+/**
+ * Every failure and every case that had failed before a retest. Without a failure, other approved
+ * cases complete the first three, with the critical ones first.
+ */
 function chooseRepeated(cases: CaseRow[], specs: Map<string, CaseSpec>): CaseRow[] {
   const failed = cases.filter((row) => row.status === 'failed')
-  if (failed.length > 0) return failed
   const passed = cases.filter((row) => row.status === 'passed')
+  const targets = passed.filter((row) => row.target === 1)
+  if (failed.length > 0) return [...failed, ...targets]
+  const others = passed.filter((row) => row.target !== 1)
   const critical = (row: CaseRow) => specs.get(row.caseId)?.priority === 'critical'
-  return [...passed.filter(critical), ...passed.filter((row) => !critical(row))].slice(
-    0,
-    MAX_REPEATED,
-  )
+  const ordered = [
+    ...targets,
+    ...others.filter(critical),
+    ...others.filter((row) => !critical(row)),
+  ]
+  return ordered.slice(0, Math.max(MAX_REPEATED, targets.length))
 }
 
 /** Case of an executor as the reviewer sees it: records only, without the executor's opinion. */

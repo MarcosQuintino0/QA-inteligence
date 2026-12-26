@@ -19,6 +19,8 @@ Uma divergência entre dois valores não prova que o produto falhou. A conclusã
 O teto das chamadas acompanha cada tentativa e esforço no armazenamento da missão. Uma retomada pode reduzir esse limite, nunca aumentá-lo automaticamente. Uma troca explícita de esforço registra outra autorização. A captura dos casos e o histórico do laboratório de falhas usam a identidade da execução para evitar repetir efeitos. A paginação do histórico não limita a recuperação das investigações em andamento.
 
 
+O motor prepara o relato de forma determinística com as regras citadas, os passos, as observações e os limites registrados. As opiniões dos agentes ficam identificadas na investigação. A revisão do texto exportado não apaga esse histórico. O reteste deve repetir também as falhas comprovadas pelo revisor. A igualdade do número de caso entre duas tentativas não comprova que se trata do mesmo teste.
+
 ## Consequências
 
 O laboratório gasta mais tempo e espaço quando grava. A interface precisa explicar os casos sem mídia e distinguir uma repetição da execução original. O usuário deve conferir o conteúdo e o destino antes de compartilhar uma cópia exportada, que passa a ter vida própria fora do painel.

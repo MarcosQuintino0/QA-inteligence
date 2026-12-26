@@ -12,6 +12,7 @@ import {
   type GatheredCase,
   type Material,
   needMaterial,
+  shownExecution,
   supporting,
   vaultOf,
 } from './material.js'
@@ -74,7 +75,7 @@ function regressionContent(
     versions: versionsOf(desk, material, item),
   })
   if (content === undefined) return undefined
-  const expected = supporting(item).at(-1)?.result.evidence.expected ?? ''
+  const expected = shownExecution(item)?.result.evidence.expected ?? ''
   return {
     title: protect(`Teste permanente: ${spec.title}`),
     text: protect(

@@ -11,6 +11,7 @@ import {
   type GatheredCase,
   type Material,
   materialOf,
+  shownExecution,
   supporting,
   vaultOf,
 } from './material.js'
@@ -42,9 +43,20 @@ const agentOf = ({ result }: GatheredCase['executions'][number]) =>
 
 /** What the evidence of a concluded case leaves out, and the reviewer that disagreed with it. */
 function remarksOf(item: GatheredCase): string[] {
-  const cautions = supporting(item).flatMap(({ result }) => result.evidence.caution ?? [])
-  const objection = item.status !== 'unknown' && item.view.note ? [item.view.note] : []
-  return [...new Set([...objection, ...cautions])].map(protect)
+  if (item.status === 'unknown') return []
+  const caution = shownExecution(item)?.result.evidence.caution
+  return [item.view.note, caution ?? ''].filter(Boolean).map(protect)
+}
+
+/** Cautions of the executions that the report does not show, each one with its own records. */
+function otherCautions(item: GatheredCase): string[] {
+  const shown = shownExecution(item)
+  const told = shown?.result.evidence.caution
+  return supporting(item).flatMap((execution) => {
+    const { caution } = execution.result.evidence
+    if (execution === shown || caution === undefined || caution === told) return []
+    return [`${agentOf(execution)}: ${caution}`]
+  })
 }
 
 function cautionsOf(item: GatheredCase): string[] {
@@ -54,7 +66,8 @@ function cautionsOf(item: GatheredCase): string[] {
     ),
   )
   // A failure tells its remarks beside what it proves.
-  return [...(item.status === 'failed' ? [] : remarksOf(item)), ...new Set(gaps.map(protect))]
+  const own = item.status === 'failed' ? [] : remarksOf(item)
+  return [...own, ...new Set([...otherCautions(item), ...gaps].map(protect))]
 }
 
 function stepText(step: ProofStep): string {
@@ -78,7 +91,7 @@ function provesOf(standing: CaseStanding, extra: boolean, version: string): stri
     case 'repeated':
       return 'O revisor repetiu um teste do plano, com dados novos, e obteve a mesma falha.'
     case 'additional':
-      return `Achado adicional: comprova outra diferença em relação às regras, neste cenário e na versão ${version}. Não responde ao sintoma original do chamado.`
+      return `Achado adicional: comprova que, neste cenário e na versão ${version}, o resultado foi diferente do que as regras pedem. Pode ser a mesma falha de outro caso: um cenário diferente não prova um defeito distinto. Não responde ao sintoma original do chamado.`
     case 'passed':
       return `Comprova só que este cenário passou na versão ${version}.`
     case 'inconclusive':
@@ -88,11 +101,11 @@ function provesOf(standing: CaseStanding, extra: boolean, version: string): stri
   }
 }
 
-/** The case as the report shows it. The numbers come from the last supporting execution. */
+/** The case as the report shows it. Numbers and steps come from one execution, which is named. */
 function describe(item: GatheredCase, additional: boolean, version: string): DeliveryCase {
   const standing = standingOf(item, additional)
   const { spec } = item.view
-  const shown = supporting(item).at(-1) ?? item.executions.at(-1)
+  const shown = shownExecution(item)
   const { subject, expected, observed } = item.tampered
     ? nothing
     : (shown?.result.evidence ?? nothing)
@@ -103,7 +116,7 @@ function describe(item: GatheredCase, additional: boolean, version: string): Del
     rule: protect(spec.rule),
     status: item.status,
     result: resultOf(item),
-    subject: protect(subject),
+    subject: subject && shown ? `${protect(subject)} (${protect(agentOf(shown))})` : '',
     expected: protect(expected),
     observed: protect(observed),
     steps: (shown?.proof?.steps ?? []).map(stepText),
@@ -127,8 +140,11 @@ function plannedHeadline({ attempt, cases }: Material, additional: string[]): st
   const planned = cases.filter((item) => !item.extra)
   const failed = planned.filter((item) => item.status === 'failed')
   if (failed.length > 0) {
-    const names = failed.map(({ view: { spec } }) => `${spec.id} (${protect(spec.title)})`)
-    return `Falha confirmada em ${listed.format(names)}. O achado comprova que, no cenário testado e na versão ${attempt.version}, o resultado foi diferente do que as regras pedem. Sozinho, ele não comprova o sintoma relatado no chamado.`
+    const ids = failed.map(({ view }) => view.spec.id)
+    // A title often says what the product should do, which reads as the opposite of the failure.
+    const titles = failed.map(({ view }) => `"${protect(view.spec.title)}"`)
+    const goal = titles.length === 1 ? 'Objetivo do teste' : 'Objetivos dos testes'
+    return `Falha confirmada em ${listed.format(ids)}. ${goal}, não a falha: ${listed.format(titles)}. O achado comprova que, no cenário testado e na versão ${attempt.version}, o resultado foi diferente do que as regras pedem. Sozinho, ele não comprova o sintoma relatado no chamado.`
   }
   if (attempt.outcome === 'passed') {
     const verb = planned.length === 1 ? 'passou' : 'passaram'
@@ -149,7 +165,7 @@ function headlineOf(desk: DeliveryDesk, material: Material, additional: string[]
   const main = plannedHeadline(material, additional)
   const open = openReviewText(material)
   if (additional.length === 0) return main + open
-  return `${main} Achado adicional em ${listed.format(additional)}: comprova outra diferença em relação às regras e não responde ao sintoma original do chamado.${open}`
+  return `${main} Achado adicional em ${listed.format(additional)}: o resultado também foi diferente do que as regras pedem. Isso não prova um defeito distinto e não responde ao sintoma original do chamado.${open}`
 }
 
 /** An approval needs every piece to agree. A failure that was confirmed stays a failure. */
@@ -227,7 +243,7 @@ export function descriptionOf(desk: DeliveryDesk, material: Material): Descripti
 function caseText(item: DeliveryCase): string[] {
   const kind = item.additional ? ' (achado adicional)' : ''
   const lines = [
-    `- ${item.id}: ${item.title}${item.status === 'failed' ? kind : ''}. ${item.result}.`,
+    `- ${item.id}: teste "${item.title}"${item.status === 'failed' ? kind : ''}. ${item.result}.`,
   ]
   if (item.status === 'failed')
     lines.push(`  Esperado: ${item.expected}`, `  Observado: ${item.observed}`)

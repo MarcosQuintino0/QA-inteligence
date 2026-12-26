@@ -1,5 +1,7 @@
 import { attachImpact } from '../proofs/impact.js'
-import { type Phase, phases, type Plan } from './model.js'
+import { caseId, reviewCasesOf } from './agent-cases.js'
+import { type CaseSpec, type Phase, phases, type Plan } from './model.js'
+import { sameTest } from './pending-findings.js'
 import { type Attempt, loadAttempt, patchAttempt } from './store-attempts.js'
 import { addCases, addPlan, casesOf, plansOf, release, saveQuestion } from './store-records.js'
 import { consultAll } from './worker-advice.js'
@@ -57,18 +59,45 @@ async function analyseImpact(ports: Ports, job: Job, attempt: Attempt): Promise<
   }
 }
 
-/** A retest runs what failed first, then what passed. The rest stays in the limits. */
+/**
+ * Failures that only the reviewer proved, as cases of the plan. They take the next free numbers,
+ * which also skip the cases that will not be retested. An exact copy of a planned case is not
+ * added: `repeated` has the number of that case.
+ */
+function carriedFindings(ports: Ports, origin: string, specs: CaseSpec[], planned: CaseSpec[]) {
+  const first = Math.max(0, ...specs.map((spec) => Number(/^CT-(\d+)$/.exec(spec.id)?.[1] ?? 0)))
+  const added: CaseSpec[] = []
+  const repeated: string[] = []
+  const links: string[] = []
+  for (const { spec, status } of reviewCasesOf(ports.store, origin)) {
+    if (status !== 'failed') continue
+    const same = [...planned, ...added].find((entry) => sameTest(entry, spec))
+    const id = same?.id ?? caseId('CT', first + added.length)
+    if (same) repeated.push(id)
+    else added.push({ ...spec, id })
+    links.push(`${id} repete ${spec.id} da investigação original.`)
+  }
+  return { added, repeated, links }
+}
+
+/**
+ * A retest runs what failed first, including what only the reviewer found, then what passed. The
+ * rest stays in the limits.
+ */
 function retestPlan(ports: Ports, attempt: Attempt): { plans: Plan[]; targets: string[] } {
   const origin = casesOf(ports.store, attempt.origin)
   const specs = plansOf(ports.store, attempt.origin).at(-1)?.cases ?? []
-  const ids = (status: string) =>
-    origin.filter((row) => row.status === status).map((row) => row.caseId)
-  const targets = ids('failed')
-  const cases = [...targets, ...ids('passed')].flatMap((id) =>
-    specs.filter((spec) => spec.id === id),
-  )
-  const reason = 'Reteste: primeiro o que falhou, depois o que passou.'
-  return { plans: [{ version: 1, reason, cases }], targets }
+  const withStatus = (status: string) =>
+    origin
+      .filter((row) => row.status === status)
+      .flatMap((row) => specs.filter((spec) => spec.id === row.caseId))
+  const planned = [...withStatus('failed'), ...withStatus('passed')]
+  const { added, repeated, links } = carriedFindings(ports, attempt.origin, specs, planned)
+  const failed = new Set([...withStatus('failed').map((spec) => spec.id), ...repeated])
+  const first = [...planned.filter((spec) => failed.has(spec.id)), ...added]
+  const cases = [...first, ...planned.filter((spec) => !failed.has(spec.id))]
+  const reason = ['Reteste: primeiro o que falhou, depois o que passou.', ...links].join(' ')
+  return { plans: [{ version: 1, reason, cases }], targets: first.map((spec) => spec.id) }
 }
 
 async function writePlan(ports: Ports, job: Job, attempt: Attempt): Promise<Commit> {

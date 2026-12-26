@@ -120,10 +120,26 @@ test('a case of the reviewer without its repetition stays in the comparison', as
   const lost = compared?.cases.find((item) => item.caseId === 'RV-01')
   assert.equal(lost?.verdict, 'not-comparable')
   assert.match(lost.reason, /incompleta/)
-  assert.equal(lost.proof.caseId, 'RV-02')
+  // The retest repeated the finding as a case of its own plan.
+  assert.equal(lost.proof.caseId, 'CT-03')
   assert.match(compared?.summary ?? '', /RV-01 na investigação original.*não prova nenhuma/)
   await refuseAfterSaving(missions, retest)
   assert.match(delivery(missions, id).blockers.join(), /RV-01/)
+
+  // An older retest has no such case. Its reviewer happened to write the same test again.
+  const desk: DeliveryDesk = {
+    catalog: missions.catalog,
+    proofs: missions.proofs,
+    attempt: (wanted) => {
+      const view = missions.attempt(wanted)
+      if (view?.id !== retest) return view
+      return { ...view, cases: view.cases.filter((item) => item.spec.id !== 'CT-03') }
+    },
+  }
+  const older = retestComparison(desk, retest)?.cases.find((item) => item.caseId === 'RV-01')
+  assert.equal(older?.verdict, 'not-comparable')
+  assert.match(older.reason, /incompleta/)
+  assert.equal(older.proof.caseId, 'RV-02')
 })
 
 test('a result lost together with its proof is missed by the number of executions', async (t) => {

@@ -200,13 +200,51 @@ async function pageOf(desk: Missions, folder: string, id: string): Promise<strin
   }
 }
 
+/** Leave a retest as the ones recorded before the findings of the reviewer entered the plan. */
+function withoutFindings(folder: string, retest: string, caseIds: string[]): void {
+  for (const caseId of caseIds) {
+    const plan = `UPDATE plans SET body=json_remove(body, (SELECT fullkey FROM
+      json_each(plans.body, '$.cases') WHERE json_extract(value, '$.id')=?)) WHERE attempt=?`
+    change(folder, 'missions.db', plan, caseId, retest)
+    for (const table of ['cases', 'results'])
+      change(
+        folder,
+        'missions.db',
+        `DELETE FROM ${table} WHERE attempt=? AND caseId=?`,
+        retest,
+        caseId,
+      )
+    const proofs = 'DELETE FROM proofs WHERE attempt=? AND caseId=?'
+    change(folder, 'proofs/proofs.db', proofs, retest, caseId)
+  }
+}
+
 test('a case of the reviewer opens its real counterpart, or the proof of the origin', async (t) => {
   let reviews = 0
   const { missions, id, retest, folder } = await pair(t, {
     challenge: () =>
       reviews++ === 0 ? answer(larger, { ...larger, basis: 'aceite-1' }) : answer(single, larger),
   })
-  const { cases, summary } = compared(missions, retest)
+  const repeated = compared(missions, retest)
+  assert.equal(repeated.comparable, true)
+  assert.deepEqual(
+    repeated.cases.map(({ caseId, verdict, proof }) => [
+      caseId,
+      verdict,
+      proof.attempt,
+      proof.caseId,
+    ]),
+    [
+      ['CT-02', 'fixed', retest, 'CT-02'],
+      ['RV-01', 'fixed', retest, 'CT-03'],
+      ['RV-02', 'fixed', retest, 'CT-04'],
+      ['CT-01', 'kept', retest, 'CT-01'],
+    ],
+  )
+
+  withoutFindings(folder, retest, ['CT-03', 'CT-04'])
+  const { cases, summary, comparable } = compared(missions, retest)
+  assert.equal(comparable, false)
   assert.deepEqual(
     cases.map(({ caseId, proof }) => [caseId, proof]),
     [
