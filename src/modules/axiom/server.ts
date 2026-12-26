@@ -1,14 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 
+import { dayKey } from './calendar.js'
 import { Center } from './center.js'
 import { assets } from './design/assets.js'
 import { isOpen } from './details.js'
+import { automations, branchWindow, recentRuns, runDate } from './health.js'
 import { report } from './journal.js'
 import { operate } from './operations.js'
 import { testsClone } from './samples.js'
 import type { Pipeline } from './sources.js'
 import { render } from './view.js'
+import { chosenJob } from './views/run-state.js'
 import type { Workspace } from './workspace.js'
 
 async function fields(request: IncomingMessage) {
@@ -24,13 +27,18 @@ async function fields(request: IncomingMessage) {
 function send(response: ServerResponse, status: number, body = '', mime = 'text/plain') {
   response.writeHead(status, { 'content-type': mime + '; charset=utf-8' }).end(body)
 }
-/** What the page needs from GitHub. Only the run on screen makes the person wait. */
 /** The test names offered to a simulated ticket come from the newest finished run. */
 async function prepareTests(space: Workspace, runs: Pipeline[]) {
   const suite = testsClone(space.product?.repositories ?? [])?.name
   const finished = runs.find((run) => run.project === suite && !isOpen(run))
   if (finished) await space.details.read(finished)
 }
+/** The newest runs and the failure that each automation still has, even when it is older. */
+function listed(space: Workspace, chosen: Pipeline[]) {
+  const broken = automations(space).flatMap((item) => item.finished.slice(0, item.failures && 1))
+  return [...new Set([...recentRuns(chosen), ...broken.filter((run) => chosen.includes(run))])]
+}
+/** What the page needs from GitHub. Only the run on screen makes the person wait. */
 async function prepare(space: Workspace, params: URLSearchParams) {
   space.refresh()
   const { pipelines } = space.snapshot
@@ -38,15 +46,26 @@ async function prepare(space: Workspace, params: URLSearchParams) {
   const project = params.get('project')
   const readable = pipelines.filter((run) => space.detailed(run))
   const chosen = readable.filter((run) => !project || run.project === project)
-  if (['runs', 'suite'].includes(view)) space.details.request(chosen)
+  if (['runs', 'suite'].includes(view)) space.details.request(listed(space, chosen))
+  if (view === 'history')
+    space.details.request(
+      recentRuns(chosen.filter((run) => dayKey(runDate(run)) === params.get('day'))),
+    )
   if (view === 'simulate') await prepareTests(space, readable)
   if (view !== 'run') return
   const run = chosen.find((item) => String(item.id) === params.get('id'))
   if (!run) return
   await space.details.read(run)
-  space.details.request(chosen.filter((item) => item.ref === run.ref))
-  const job = space.details.get(run)?.jobs.find((item) => String(item.id) === params.get('job'))
-  if (job?.ended) await space.details.readLog(run.project, job.id)
+  space.details.request(branchWindow(chosen, run))
+  const job = chosenJob({ detail: space.details.get(run), params })
+  if (job?.ended && (params.has('job') || job.status === 'failed'))
+    await space.details.readLog(run.project, job.id)
+}
+/** Screenshot recorded by the failure laboratory. It is an image or nothing. */
+function evidence(space: Workspace, response: ServerResponse, id: string) {
+  const found = space.options.failures?.evidence(id)
+  if (!found || !/^image\/(?:png|jpeg|webp)$/.test(found.mime)) return send(response, 404)
+  response.writeHead(200, { 'content-type': found.mime }).end(found.body)
 }
 async function page(place: Place, response: ServerResponse, params: URLSearchParams, key: string) {
   const { space, center } = place
@@ -56,6 +75,7 @@ async function page(place: Place, response: ServerResponse, params: URLSearchPar
     response.setHeader('content-disposition', 'attachment; filename="AXIOM-' + record.item + '.md"')
     return send(response, 200, report(record, space.profile.product), 'text/markdown')
   }
+  if (params.get('view') === 'evidence') return evidence(space, response, params.get('id') ?? '')
   await prepare(space, params)
   const guards = params.get('view') === 'permissions' || params.get('view') === 'repos'
   if (guards) await space.readGuards(center.gate)
